@@ -480,13 +480,20 @@ _LANG_FETCH_JS = _LANG_CORE_JS + (
     # or after a newer press applies nothing. The application itself
     # runs under try/finally (loop 4): done() - busy look off, swap
     # guard released - executes even if applying the fetched regions
-    # throws, so a bad page can never wedge the switch.
+    # throws, so a bad page can never wedge the switch. Fetched
+    # regions land through cdApplySnap, the same applier the cache
+    # path uses (loop 5). The synchronous segments outside the fetch
+    # are wrapped too (loop 5): a throw in the cache-hit application
+    # or in opts.before lands on fail() + done(); the press-start
+    # cache seed is best-effort only (it fills the switch-back cache
+    # and nothing else reads it mid-press), so its throw is swallowed
+    # and the swap proceeds.
     "function cdFetchSwap(l,opts){"
     "var seq=cdGuard(l);if(!seq){return;}"
     "if(!window.__cdCache){window.__cdCache={};}"
     "var startLang=cdCur();"
     "if(startLang&&!window.__cdCache[startLang]){"
-    "window.__cdCache[startLang]=cdSnap(document,opts);}"
+    "try{window.__cdCache[startLang]=cdSnap(document,opts);}catch(e){}}"
     "var row=document.querySelector('.langswap');"
     "var sf=document.getElementById('swapfail');"
     "if(sf){sf.style.display='none';}"
@@ -505,10 +512,18 @@ _LANG_FETCH_JS = _LANG_CORE_JS + (
     "if(state===null){fail();done();return;}}"
     # Cache hit: a confirmed swap with no fetch. init/after still
     # run, so the draft page's textarea transplant works identically.
-    "if(cdApplySnap(window.__cdCache[l],opts)){"
+    # A plain miss (cdApplySnap returns 0, no throw) falls through to
+    # the fetch below; a throw anywhere in the application lands on
+    # fail() + done() instead of wedging the switch (loop 5).
+    "var hitDone=0,hitThrew=0;"
+    "try{if(cdApplySnap(window.__cdCache[l],opts)){"
     "if(opts.after){opts.after(state);}"
-    "cdSetLang(l);cdMark(l);done();return;}"
-    "if(opts.before){opts.before(l);}"
+    "cdSetLang(l);cdMark(l);hitDone=1;}}catch(e){hitThrew=1;}"
+    "if(hitDone){done();return;}"
+    "if(hitThrew){fail();done();return;}"
+    # opts.before runs before the fetch starts; a throw there means
+    # the swap never began - fail honestly, release the guard (loop 5).
+    "if(opts.before){try{opts.before(l);}catch(e){fail();done();return;}}"
     "var fi=(state&&state.fetch)?state.fetch:{};"
     "if('AbortController' in window){try{ctl=new AbortController();"
     "fi.signal=ctl.signal;}catch(e){ctl=null;}}"
@@ -522,18 +537,9 @@ _LANG_FETCH_JS = _LANG_CORE_JS + (
     "try{"
     "if(cdFresh(seq)){"
     "var doc=new DOMParser().parseFromString(h,'text/html');"
-    "var nw=doc.getElementById(opts.wrapId);"
-    "var cur=document.getElementById(opts.wrapId);"
-    "if(nw&&cur){"
     "if(opts.recapture){opts.recapture(state);}"
     "window.__cdCache[l]=cdSnap(doc,opts);"
-    "cur.innerHTML=nw.innerHTML;"
-    "var ntb=doc.getElementById('topbar');"
-    "var ltb=document.getElementById('topbar');"
-    "if(ntb&&ltb){ltb.outerHTML=ntb.outerHTML;}"
-    "(opts.extra||[]).forEach(function(id){"
-    "var ne=doc.getElementById(id);var le=document.getElementById(id);"
-    "if(ne&&le){le.innerHTML=ne.innerHTML;}});"
+    "if(cdApplySnap(window.__cdCache[l],opts)){"
     "if(opts.after){opts.after(state);}"
     "cdSetLang(l);cdMark(l);}"
     "else{fail();}}"
