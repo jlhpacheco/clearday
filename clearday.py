@@ -48,9 +48,15 @@ _MONTHS_EN = "January|February|March|April|May|June|July|August|September|Octobe
 _TIME_ONLY = re.compile(r"^(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[APap][Mm])?$")
 
 def _disp_date(v, lang):
-    if lang == "en":
-        v = re.sub(rf"^({_WEEKDAYS_EN}) ({_MONTHS_EN}) ", r"\1, \2 ", v)
-    return v
+    # One display form in EVERY language (loop-3 S3): the weekday comma
+    # is part of the value the reader sees, not of the page language -
+    # gating it on English made the same email read "Monday, November
+    # 23" on the English page and "Monday November 23" on the Spanish
+    # and Vietnamese pages. The pattern names only English weekdays and
+    # months, so dates written in Spanish or Vietnamese pass through
+    # byte-identical; only English-form dates are normalized, and they
+    # are normalized the same way whatever language the page is in.
+    return re.sub(rf"^({_WEEKDAYS_EN}) ({_MONTHS_EN}) ", r"\1, \2 ", v)
 
 def _label_for(ctx, meeting):
     """Label one date from the words just before it in the same sentence.
@@ -122,13 +128,22 @@ def heuristic_transform(text, sender="", subject="", lang="en"):
     core = CORE[lang]
     hints = ACTION_HINTS[lang]
     sents = _sentences(text)
-    dates = []
+    found = []
     spans = []
     for rx in (DATE_RES[lang], DATE_RE):
         for m in rx.finditer(text):
             spans.append(m.span())
-            if m.group(0) not in dates:
-                dates.append(m.group(0))
+            found.append((m.start(), m.group(0)))
+    # Text order in every language (loop-3 S3): collecting regex-major
+    # put the language regex's matches first, so the Spanish page listed
+    # "5:15 PM" ahead of the dates it belongs to while the English page
+    # listed the same values in text order. Same matches, same dedupe,
+    # same substring filter below - only the order is normalized.
+    found.sort(key=lambda p: p[0])
+    dates = []
+    for _, v in found:
+        if v not in dates:
+            dates.append(v)
     dates = [d for d in dates if not any(d != o and o.startswith(d) for o in dates)]
     nums = []
     for m in NUMBER_RE.finditer(text):
