@@ -73,13 +73,40 @@ def _label_for(ctx, meeting):
         return "Send by"
     return ""
 
+# The printed words for each label, per page language (Jose Luis
+# un-parked the ES/VI labels, Nov 28, 2026). _label_for makes the
+# DECISION - which label, if any - from the email's own cue words, and
+# that decision is identical in all three languages: same cues, same
+# conditions, no label anywhere English would not produce one. This
+# table only changes the words the reader sees; the date VALUE beside
+# the label is never touched. Deadline labels share one shape per
+# language (verb + "antes del" / verb phrase + "truoc") so a reader
+# learns the pattern once.
+DATE_LABELS = {
+    "New Meeting Date": {"es": "Nueva fecha de la reunión", "vi": "Ngày họp mới"},
+    "New date": {"es": "Nueva fecha", "vi": "Ngày mới"},
+    "Original Meeting Date": {"es": "Fecha original de la reunión", "vi": "Ngày họp ban đầu"},
+    "Original date": {"es": "Fecha original", "vi": "Ngày ban đầu"},
+    "Reply by": {"es": "Responder antes del", "vi": "Trả lời trước"},
+    "Pay by": {"es": "Pagar antes del", "vi": "Trả tiền trước"},
+    "Send by": {"es": "Enviar antes del", "vi": "Gửi trước"},
+}
+
+def localized_date_label(label, lang):
+    """A date label printed in the page language. English (and any
+    label or language this table does not know) passes through as-is."""
+    if not label or lang == "en":
+        return label
+    return DATE_LABELS.get(label, {}).get(lang, label)
+
 def _label_dates(text, subject="", lang="en"):
     """The DATES + NUMBERS list with a plain label on each date, in text order.
     Labels come from the email's own words (Jose Luis's rule, Nov 26, 2026:
     'Original Meeting Date: Monday, November 23' / 'New Meeting Date: Tuesday,
     November 24 at 5:15 PM' / 'Reply by: Friday, November 27'). A time that
     belongs to a date joins its date. No cue words -> no label, never invented.
-    English labels first; other languages keep the plain values for now."""
+    The label prints in the page language (DATE_LABELS); the cue
+    decision behind it is _label_for's, the same in all three."""
     items = []
     spans = []
     for rx in (DATE_RES[lang], DATE_RE):
@@ -107,12 +134,12 @@ def _label_dates(text, subject="", lang="en"):
             prev_end = end
             continue
         label = ""
-        if is_date and lang == "en":
+        if is_date:
             seg = text[prev_end:start]
             cut = max(seg.rfind(". "), seg.rfind("." + chr(10)), seg.rfind(chr(10)), seg.rfind("; "))
             if cut >= 0:
                 seg = seg[cut + 1:]
-            label = _label_for(seg.lower(), meeting)
+            label = localized_date_label(_label_for(seg.lower(), meeting), lang)
         out.append({"label": label, "value": _disp_date(value, lang), "_date": is_date})
         seen.add(value)
         prev_end = end

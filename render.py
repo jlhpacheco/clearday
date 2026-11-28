@@ -25,6 +25,7 @@ reader choose their own background color).
 # ---------------------------------------------------------------------------
 import json
 import html
+from clearday import localized_date_label
 def esc(x):
     return html.escape(str(x))
 
@@ -380,9 +381,10 @@ cdWire(CD_BULK);
             # The line carries the date WITH its label, and a moved
             # meeting shows its NEW date - never the superseded one a
             # fast reader could anchor on (reader lens, Nov 28).
-            pick = next((v for l, v in dated if l == "New Meeting Date"), None)
+            new_lab = localized_date_label("New Meeting Date", lang)
+            pick = next((v for l, v in dated if l == new_lab), None)
             if pick is not None:
-                first = "New Meeting Date: " + pick
+                first = new_lab + ": " + pick
             else:
                 first = next((f"{l}: {v}" for l, v in dated if l), dated[0][1])
         elif lab:

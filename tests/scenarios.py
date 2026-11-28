@@ -163,6 +163,31 @@ def unit():
     bad = {"Original Meeting Date": "Monday", "New Meeting Date": "Tuesday, at 5:15 PM", "Reply by": "Friday",
            "Location": "Room 4 and Zoom", "When": "November 24"}
     check("U70", "facts guard: date-label rows and bare weekdays can NEVER stand as facts", cd._drop_date_facts(bad, lab) == {"Location": "Room 4 and Zoom"})
+    # Labeled dates in ES/VI (U425-U435) - Nov 28, Jose Luis un-parked the labels:
+    # same cue decision in all three languages, only the printed words change.
+    check("U425", "labeled dates ES: the sample carries Spanish labels on the same values", dl(sample, "es", "Maria Lopez", "Board meeting moved") == [
+        {"label": "Fecha original de la reunión", "value": "Monday, November 23"},
+        {"label": "Nueva fecha de la reunión", "value": "Tuesday, November 24 at 5:15 PM"},
+        {"label": "Responder antes del", "value": "Friday, November 27"}])
+    check("U426", "labeled dates VI: the sample carries Vietnamese labels on the same values", dl(sample, "vi", "Maria Lopez", "Board meeting moved") == [
+        {"label": "Ngày họp ban đầu", "value": "Monday, November 23"},
+        {"label": "Ngày họp mới", "value": "Tuesday, November 24 at 5:15 PM"},
+        {"label": "Trả lời trước", "value": "Friday, November 27"}])
+    _v_en = [it["value"] for it in dl(sample, "en", "Maria Lopez", "Board meeting moved")]
+    _v_es = [it["value"] for it in dl(sample, "es", "Maria Lopez", "Board meeting moved")]
+    _v_vi = [it["value"] for it in dl(sample, "vi", "Maria Lopez", "Board meeting moved")]
+    _p_en = [bool(it["label"]) for it in dl(sample, "en", "Maria Lopez", "Board meeting moved")]
+    _p_es = [bool(it["label"]) for it in dl(sample, "es", "Maria Lopez", "Board meeting moved")]
+    _p_vi = [bool(it["label"]) for it in dl(sample, "vi", "Maria Lopez", "Board meeting moved")]
+    check("U427", "labeled dates: VALUES byte-identical in en/es/vi, and the same rows are labeled in all three", _v_en == _v_es == _v_vi and _p_en == _p_es == _p_vi)
+    check("U428", "labeled dates: pay-by in ES + VI", dl("Please pay the invoice by March 5.", "es") == [{"label": "Pagar antes del", "value": "March 5"}] and dl("Please pay the invoice by March 5.", "vi") == [{"label": "Trả tiền trước", "value": "March 5"}])
+    check("U429", "labeled dates: send-by in ES + VI", dl("Please send the form before March 5.", "es") == [{"label": "Enviar antes del", "value": "March 5"}] and dl("Please send the form before March 5.", "vi") == [{"label": "Gửi trước", "value": "March 5"}])
+    check("U430", "labeled dates: original date (no meeting) in ES + VI", dl("Your appointment was scheduled for March 5.", "es") == [{"label": "Fecha original", "value": "March 5"}] and dl("Your appointment was scheduled for March 5.", "vi") == [{"label": "Ngày ban đầu", "value": "March 5"}])
+    check("U431", "labeled dates: new date (no meeting) in ES + VI", dl("The party was postponed to March 7.", "es") == [{"label": "Nueva fecha", "value": "March 7"}] and dl("The party was postponed to March 7.", "vi") == [{"label": "Ngày mới", "value": "March 7"}])
+    check("U432", "labeled dates: no cue words -> NO label in ES or VI either", dl("The picnic is on July 4.", "es") == [{"label": "", "value": "July 4"}] and dl("The picnic is on July 4.", "vi") == [{"label": "", "value": "July 4"}])
+    check("U433", "labeled dates: an email written in Spanish/Vietnamese gets no label its cues do not earn", dl("La reunión es el martes 24 de noviembre.", "es") == [{"label": "", "value": "martes 24 de noviembre"}] and dl("Cuộc họp vào ngày 24 tháng 11.", "vi") == [{"label": "", "value": "ngày 24 tháng 11"}])
+    check("U434", "labeled dates: G06 impossible date copied verbatim, unlabeled, in ES + VI (copies, never validates)", dl("Your appointment is on February 30, 2026 at 25:99 PM. Do not be late.", "es") == [{"label": "", "value": "February 30, 2026"}, {"label": "", "value": "25:99 PM"}] and dl("Your appointment is on February 30, 2026 at 25:99 PM. Do not be late.", "vi") == [{"label": "", "value": "February 30, 2026"}, {"label": "", "value": "25:99 PM"}])
+    check("U435", "labeled dates: transform() - the function /api/clear serves - carries the localized labels", cd.transform(sample, "Maria Lopez", "Board meeting moved", "es")["dates_labeled"][2] == {"label": "Responder antes del", "value": "Friday, November 27"} and cd.transform(sample, "Maria Lopez", "Board meeting moved", "vi")["dates_labeled"][0] == {"label": "Ngày họp ban đầu", "value": "Monday, November 23"})
     check("U71", "duties guard: a no-ask sentence can NOT erase a real ask in the next one (skeptic P10)", cd._has_ask("No need to reply to this note. But please send me the signed form by March 3 so we can file it on time.", "en") is True)
     check("U72", "duties guard: an English ask is seen even when the picker says Spanish (skeptic P5)", cd._has_ask("The meeting moved to Tuesday, November 24 at 5:15 PM. Please reply before Friday, November 27 to confirm.", "es") is True)
     check("U73", "duties guard: a question mark alone is conversation, not a duty (skeptic P9)", cd._has_ask("Did you see the game last night? What a finish! Best game of the season, easily.", "en") is False)
