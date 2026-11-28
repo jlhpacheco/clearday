@@ -8,6 +8,18 @@ pill badges. The accessibility rules above never change - only the polish.
 Reader choice: tint + text size are client-side buttons (IDA/WCAG: let the
 reader choose their own background color).
 """
+# ---------------------------------------------------------------------------
+# Smooth language switch (Nov 28): pressing EN / ES / VI changes the words
+# where the reader stands - no reload, no jump, typed words never touched -
+# and sets the cdlang cookie so the server remembers the choice.
+# Home form: the displayed subset of STRINGS ships as a JS object and the
+# radio handler swaps tagged texts in place (see render_form).
+# Clear page / reply draft / inbox: a button row swaps the page's region
+# with the same page fetched in the new language (see _lang_buttons and
+# the swap script in each renderer). The reply-draft swap is frame-only:
+# the reader's edited body is carried out and put back byte for byte.
+# NOT swapped: the story dialog body (its texts are baked at render time).
+# ---------------------------------------------------------------------------
 import json
 import html
 def esc(x):
@@ -26,7 +38,7 @@ STRINGS = {
            "hero_sub": "Built for people with dyslexia.",
            "path_title": "Your path to a clear page", "path_sub": "Three steps. No guesswork.",
            "step1": "Paste the long message", "step2": "Press the button", "step3": "Read one clear page — same order, every time",
-           "brand_pill": "Built for dyslexic readers",
+           "brand_pill": "Built for dyslexic readers", "brand_sub": "A clearer way to read",
            "nav_clear": "Clear page", "nav_followups": "Follow-ups", "nav_proof": "Connector proof",
            "nav_inbox": "Inbox", "nav_why": "Why the cream page?",
            "nav_bulk": "Bulk clear", "bulk_title": "CLEAR THE WHOLE INBOX", "bulk_intro": "One press clears every email waiting in the demo inbox. You get one page: everything you must do first, then one short line for each email.",
@@ -81,7 +93,7 @@ STRINGS = {
            "hero_sub": "Hecho para personas con dislexia.",
            "path_title": "Tu camino a una página clara", "path_sub": "Tres pasos. Sin adivinar.",
            "step1": "Pega el mensaje largo", "step2": "Pulsa el botón", "step3": "Lee una página clara — el mismo orden, siempre",
-           "brand_pill": "Hecho para lectores con dislexia",
+           "brand_pill": "Hecho para lectores con dislexia", "brand_sub": "Una forma más clara de leer",
            "nav_clear": "Página clara", "nav_followups": "Seguimientos", "nav_proof": "Prueba de conexión",
            "nav_inbox": "Bandeja", "nav_why": "¿Por qué la página crema?",
            "nav_bulk": "Limpiar todo", "bulk_title": "HAZ CLARA TODA LA BANDEJA", "bulk_intro": "Un toque hace claras todas las cartas de la bandeja. Recibes una página: primero todo lo que debes hacer, y luego una línea corta por cada carta.",
@@ -136,7 +148,7 @@ STRINGS = {
            "hero_sub": "Làm cho người mắc chứng khó đọc.",
            "path_title": "Đường tới một trang rõ ràng", "path_sub": "Ba bước. Không phải đoán.",
            "step1": "Dán tin nhắn dài", "step2": "Nhấn nút", "step3": "Đọc một trang rõ ràng — cùng thứ tự, mọi lần",
-           "brand_pill": "Làm cho người đọc khó đọc",
+           "brand_pill": "Làm cho người đọc khó đọc", "brand_sub": "Cách đọc rõ ràng hơn",
            "nav_clear": "Trang rõ ràng", "nav_followups": "Việc cần theo dõi", "nav_proof": "Bằng chứng kết nối",
            "nav_inbox": "Hộp thư", "nav_why": "Vì sao trang màu kem?",
            "nav_bulk": "Làm rõ hết", "bulk_title": "LÀM RÕ CẢ HỘP THƯ", "bulk_intro": "Một lần nhấn làm rõ mọi thư đang chờ trong hộp thư. Bạn nhận một trang: trước hết là mọi việc phải làm, rồi mỗi thư một dòng ngắn.",
@@ -241,6 +253,9 @@ font-weight:bold;background:#FFFDF4;cursor:pointer;margin-right:8px;font-size:20
 .langhelp{margin-top:10px;font-size:20px}
 .langhelp summary{font-weight:bold;cursor:pointer;color:#123A7A}
 .langhelp p{margin:8px 0 0}
+.langswap{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 4px}
+.langbtn{font-size:20px;padding:6px 18px;margin-top:0}
+.langbtn.on{background:#FFFDF4;color:#123A7A}
 a{color:#123A7A;font-weight:bold}
 a.btn{display:inline-block;background:#0E7A5F;color:#FFF6D6;border:3px solid #0E7A5F;border-radius:12px;
 padding:12px 22px;font-size:22px;font-weight:bold;text-decoration:none;box-shadow:0 4px 0 rgba(32,36,46,.25);margin-top:10px}
@@ -258,7 +273,7 @@ padding:12px 22px;font-size:22px;font-weight:bold;text-decoration:none;box-shado
 """
 
 def _shell(inner, s):
-    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>ClearDay</title><style>{CSS}</style></head><body><div class='wrap'><div class='thinking' id='thinking'><span class='dot'>&#9679;</span> {s['thinking']}</div>{inner}</div><script>
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>ClearDay</title><style>{CSS}</style></head><body><div class='wrap'><div class='thinking' id='thinking'><span class='dot'>&#9679;</span> <span data-i18n='thinking'>{s['thinking']}</span></div>{inner}</div><script>
 function showThinking(){{var t=document.getElementById('thinking');if(t){{t.style.display='block';window.scrollTo(0,0);}}}}
 document.addEventListener('submit',function(e){{if((e.target.getAttribute('action')||'').indexOf('/inbox/seed')>=0)return;showThinking();var b=e.target.querySelector('button[type=submit]');if(b){{b.disabled=true;}}}});
 document.addEventListener('click',function(e){{var a=e.target.closest?e.target.closest('a.btn'):null;if(a){{var h=a.getAttribute('href')||'';if(h.indexOf('/inbox/clear')>=0||h.indexOf('sample=1')>=0||h.indexOf('/sample')>=0){{showThinking();}}}}var b=e.target.closest?e.target.closest('button[type=submit]'):null;if(b&&b.form&&(b.form.getAttribute('action')||'').indexOf('/inbox/seed')<0){{showThinking();}}}});
@@ -269,8 +284,8 @@ function fresh(){{var msg=document.getElementById('freshmsg'),fill=document.getE
 
 def _bar(right, s):
     return f"""<div class='topbar'><div class='brand'><div class='mark'>C<span>&#9650;</span></div>
-<div><h1>ClearDay</h1><div class='brandsub'>A clearer way to read</div></div></div><div>{right}</div></div>
-<div class='navrow'><a href='/'>{s['nav_clear']}</a><a href='/why'>{s['nav_why']}</a><a href='/connected'>{s['nav_proof']}</a></div>"""
+<div><h1>ClearDay</h1><div class='brandsub' data-i18n='brand_sub'>{s['brand_sub']}</div></div></div><div>{right}</div></div>
+<div class='navrow'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a><a href='/why' data-i18n='nav_why'>{s['nav_why']}</a><a href='/connected' data-i18n='nav_proof'>{s['nav_proof']}</a></div>"""
 
 def _why_card(s):
     items = "".join(f"<div>&#10003; {s[k]}</div>" for k in ("why1", "why2", "why3", "why4", "why5"))
@@ -366,6 +381,37 @@ def render_bulk(lang="en", waiting=0, results=None, counts=None, up=True):
 {more}
 <p class='big'><a href='/'>{s['another']}</a></p>""", s)
 
+_LANG_JS = (
+    "function cdSetLang(l){document.cookie='cdlang='+l+'; path=/; max-age=31536000';}"
+    "function cdMark(l){document.querySelectorAll('[data-setlang]').forEach(function(b){"
+    "var on=b.getAttribute('data-setlang')===l;b.classList.toggle('on',on);"
+    "b.setAttribute('aria-pressed',on?'true':'false');});}"
+    # Swap guards, shared by cdSwapClear / cdSwapDraft / cdSwapInbox:
+    # a press on the already-active language is a no-op (it must not
+    # burn a model call); while a swap fetch is in flight further
+    # presses are ignored; and every accepted press takes a sequence
+    # number, so a response that arrives late can never overwrite the
+    # page a newer press asked for.
+    "function cdCur(){var b=document.querySelector('[data-setlang].on');"
+    "return b?b.getAttribute('data-setlang'):'';}"
+    "function cdGuard(l){if(l===cdCur()||window.__cdBusy){return 0;}"
+    "window.__cdBusy=1;window.__cdSeq=(window.__cdSeq||0)+1;return window.__cdSeq;}"
+    "function cdFresh(seq){return seq===window.__cdSeq;}"
+    "function cdDone(seq){if(seq===window.__cdSeq){window.__cdBusy=0;}}"
+)
+
+def _lang_buttons(lang):
+    """The EN / ES / VI switch row for the clear page, reply draft, and
+    inbox, led by the localized word for 'Language' (the same STRINGS
+    key the home form uses). The current language is marked (.on +
+    aria-pressed); each page's own swap script listens for clicks on
+    [data-setlang]."""
+    s = S(lang)
+    btns = "".join(
+        f"<button type='button' class='langbtn{' on' if c == lang else ''}' data-setlang='{c}' aria-pressed='{'true' if c == lang else 'false'}'>{c.upper()}</button>"
+        for c in ("en", "es", "vi"))
+    return f"<div class='langswap' role='group' aria-label='Language'><b>{s['language']}</b>{btns}</div>"
+
 def render_inbox(messages, lang="en", down=False):
     s = S(lang)
     if down:
@@ -384,11 +430,18 @@ def render_inbox(messages, lang="en", down=False):
                       f"<p><a class='btn' href='/inbox/clear?id={esc(m.get('ID') or '')}&lang={lang}'>{s['inbox_clear']}</a></p></div>")
         body = cards
     return _shell(f"""{_bar(f"<span class='pill'>&#9679; {s['brand_pill']}</span>", s)}
+{_lang_buttons(lang)}
+<div id='inboxwrap'>
 <h1>{s['inbox_title']}</h1>
 <div class='card'><p>{s['inbox_line']}</p></div>
 {body}
 <div class='card'><form method='post' action='/inbox/seed?lang={lang}'><button type='submit'>{s['inbox_seed']}</button></form></div>
-{_raw_card(s)}""", s)
+</div>
+{_raw_card(s)}
+<script>{_LANG_JS}
+function cdSwapInbox(l){{var seq=cdGuard(l);if(!seq){{return;}}cdSetLang(l);fetch('/inbox?lang='+l).then(function(r){{return r.text();}}).then(function(h){{if(cdFresh(seq)){{var doc=new DOMParser().parseFromString(h,'text/html');var nw=doc.getElementById('inboxwrap');var cur=document.getElementById('inboxwrap');if(nw&&cur){{cur.innerHTML=nw.innerHTML;}}cdMark(l);}}cdDone(seq);}}).catch(function(){{cdDone(seq);}});}}
+document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdSwapInbox(b.getAttribute('data-setlang'));}});}});
+</script>""", s)
 
 def _story_note_html(s):
     parts = s['inbox_raw_note'].split("[[MAILPIT]]")
@@ -396,10 +449,10 @@ def _story_note_html(s):
     return note.replace(" .", ".").replace("\n", "<br><br>")
 
 def _raw_card(s):
-    btn = f"<a class='btn rawbtn' href='/mailpit/' target='_blank' rel='noopener'>{s['story_btn']}</a>"
+    btn = f"<a class='btn rawbtn' href='/mailpit/' target='_blank' rel='noopener' data-i18n='story_btn'>{s['story_btn']}</a>"
     lead = esc(s['inbox_raw_note'].split("[[MAILPIT]]")[0].split("\n")[0].strip())
     return f"""<div class='card story-strip'>
-<div class='big'>{lead}</div>
+<div class='big' data-i18n='story_lead'>{lead}</div>
 <div class='big' style='margin-top:8px;'>{btn}</div></div>
 <dialog id='rawbox' aria-label="{esc(s['story_btn'])}">
 <div>{_story_note_html(s)}</div>
@@ -421,40 +474,57 @@ def render_form(extra="", lang="en", prefill=None):
     pf_sender = esc(pf.get("sender", ""))
     pf_subject = esc(pf.get("subject", ""))
     pf_text = esc(pf.get("text", ""))
-    loaded = f"<p class='big' id='sampletop'><b>&#10003; {s['sample_loaded']}</b></p>" if pf else ""
+    loaded = f"<p class='big' id='sampletop'><b>&#10003; <span data-i18n='sample_loaded'>{s['sample_loaded']}</span></b></p>" if pf else ""
     scroll = ("<script>window.addEventListener('load',function(){var el=document.getElementById('sampletop');"
               "if(el){setTimeout(function(){el.scrollIntoView({behavior:'smooth',block:'start'});},200);}});</script>") if pf else ""
-    return _shell(f"""{_bar(f"<span class='pill'>&#9679; {s['brand_pill']}</span>", s)}
-<div class='hero'>{s['hero1']}, <span class='accent'>{s['hero2']}</span></div>
-<div class='big'>{s['hero_sub']}</div>
+    # Smooth language switch: the subset of STRINGS this page actually
+    # displays, embedded as JS so a radio press can swap every tagged
+    # text in place - no reload, typed field values untouched.
+    swap_keys = ("brand_pill", "brand_sub", "nav_clear", "nav_why", "nav_proof", "thinking",
+                 "hero1", "hero2", "hero_sub", "story_btn",
+                 "sample_title", "sample_line", "sample_btn", "sample_loaded",
+                 "language", "lang_help_q", "lang_help",
+                 "from", "subject", "paste", "demo_warn", "button",
+                 "path_title", "path_sub", "step1", "step2", "step3",
+                 "trust1", "trust2", "trust3")
+    i18n = {}
+    for _code, _d in STRINGS.items():
+        _sub = {k: _d[k] for k in swap_keys if k in _d}
+        _sub["story_lead"] = _d["inbox_raw_note"].split("[[MAILPIT]]")[0].split("\n")[0].strip()
+        i18n[_code] = _sub
+    # '</' is escaped so a string can never close the <script> early.
+    i18n_json = json.dumps(i18n, ensure_ascii=False).replace("</", "<\\/")
+    return _shell(f"""{_bar(f"<span class='pill'>&#9679; <span data-i18n='brand_pill'>{s['brand_pill']}</span></span>", s)}
+<div class='hero'><span data-i18n='hero1'>{s['hero1']}</span>, <span class='accent' data-i18n='hero2'>{s['hero2']}</span></div>
+<div class='big' data-i18n='hero_sub'>{s['hero_sub']}</div>
 <div class='layout'><div>
 {_raw_card(s)}
 {extra}
-<div class='card'><div class='cardtitle'>&#9654; {s['sample_title']}</div>
-<div>{s['sample_line']}</div>
-<p><a class='btn' href='/?sample=1&lang={lang}'>{s['sample_btn']}</a></p></div>
+<div class='card'><div class='cardtitle'>&#9654; <span data-i18n='sample_title'>{s['sample_title']}</span></div>
+<div data-i18n='sample_line'>{s['sample_line']}</div>
+<p><a class='btn' href='/?sample=1&lang={lang}' data-i18n='sample_btn'>{s['sample_btn']}</a></p></div>
 {loaded}
 <div class='card'><form method='post'>
-<p class='big'><b>{s['language']}</b></p>
+<p class='big'><b data-i18n='language'>{s['language']}</b></p>
 <p class='langrow'>
 <label><input type='radio' name='lang' value='en' {checked['en']}> EN</label>
 <label><input type='radio' name='lang' value='es' {checked['es']}> ES</label>
 <label><input type='radio' name='lang' value='vi' {checked['vi']}> VI</label></p>
-<details class='langhelp'><summary>{s['lang_help_q']}</summary><p>{s['lang_help']}</p></details>
-<p><label class='big'><b>{s['from']}</b></label><input name='sender' placeholder='Maria Lopez' value='{pf_sender}'></p>
-<p><label class='big'><b>{s['subject']}</b></label><input name='subject' placeholder='Meeting moved' value='{pf_subject}'></p>
-<p><label class='big'><b>{s['paste']}</b></label><textarea name='text' rows='10'>{pf_text}</textarea></p>
-<p class='big'><b>{s['demo_warn']}</b></p>
-<button type='submit'>{s['button']}</button></form></div>
+<details class='langhelp'><summary data-i18n='lang_help_q'>{s['lang_help_q']}</summary><p data-i18n='lang_help'>{s['lang_help']}</p></details>
+<p><label class='big'><b data-i18n='from'>{s['from']}</b></label><input name='sender' placeholder='Maria Lopez' value='{pf_sender}'></p>
+<p><label class='big'><b data-i18n='subject'>{s['subject']}</b></label><input name='subject' placeholder='Meeting moved' value='{pf_subject}'></p>
+<p><label class='big'><b data-i18n='paste'>{s['paste']}</b></label><textarea name='text' rows='10'>{pf_text}</textarea></p>
+<p class='big'><b data-i18n='demo_warn'>{s['demo_warn']}</b></p>
+<button type='submit' data-i18n='button'>{s['button']}</button></form></div>
 </div><div>
-<div class='card'><div class='cardtitle'>&#9632; {s['path_title']}</div>
-<div>{s['path_sub']}</div>
-<div class='step'><div class='num'>01</div><div><b>{s['step1']}</b></div></div>
-<div class='step'><div class='num'>02</div><div><b>{s['step2']}</b></div></div>
-<div class='step'><div class='num'>03</div><div><b>{s['step3']}</b></div></div></div>
-<div class='card trust'><div>&#10003; {s['trust1']}</div><div>&#10003; {s['trust2']}</div><div>&#10003; {s['trust3']}</div></div>
+<div class='card'><div class='cardtitle'>&#9632; <span data-i18n='path_title'>{s['path_title']}</span></div>
+<div data-i18n='path_sub'>{s['path_sub']}</div>
+<div class='step'><div class='num'>01</div><div><b data-i18n='step1'>{s['step1']}</b></div></div>
+<div class='step'><div class='num'>02</div><div><b data-i18n='step2'>{s['step2']}</b></div></div>
+<div class='step'><div class='num'>03</div><div><b data-i18n='step3'>{s['step3']}</b></div></div></div>
+<div class='card trust'><div>&#10003; <span data-i18n='trust1'>{s['trust1']}</span></div><div>&#10003; <span data-i18n='trust2'>{s['trust2']}</span></div><div>&#10003; <span data-i18n='trust3'>{s['trust3']}</span></div></div>
 </div></div>
-<p class='big'><a href='/'>{s['nav_clear']}</a></p>{scroll}<script>document.querySelectorAll('input[name=lang]').forEach(function(r){{r.addEventListener('change',function(){{var u='/?lang='+r.value;if(location.search.indexOf('sample=1')>=0){{u+='&sample=1';}}location.href=u;}});}});</script>""", s)
+<p class='big'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a></p>{scroll}<script>var I18N={i18n_json};document.querySelectorAll('input[name=lang]').forEach(function(r){{r.addEventListener('change',function(){{document.cookie='cdlang='+r.value+'; path=/; max-age=31536000';var d=I18N[r.value];if(!d){{return;}}document.querySelectorAll('[data-i18n]').forEach(function(el){{var k=el.getAttribute('data-i18n');if(d[k]!=null){{el.textContent=d[k];}}}});document.querySelectorAll("a[href*='sample=1']").forEach(function(a){{a.href='/?sample=1&lang='+r.value;}});document.documentElement.lang=r.value;}});}});</script>""", s)
 
 def _dates_html(p, s):
     """The DATES + NUMBERS lines: labeled when the rules found cue words
@@ -476,9 +546,9 @@ def render_page(p):
     risk = f"<div class='box plain'><span class='lbl'>&#9650; {s['risk']}</span><div class='big'>{risk_text}</div></div>"
     if p.get("source") == "model":
         short_model = esc(str(p.get("model_name", "")).split("/")[-1])
-        pill = f"<span class='pill pill-ai'>&#9679; {s['ai_live']}" + (f" &middot; {short_model}" if short_model else "") + "</span>"
+        pill = f"<span class='pill pill-ai' id='srcpill'>&#9679; {s['ai_live']}" + (f" &middot; {short_model}" if short_model else "") + "</span>"
     else:
-        pill = f"<span class='pill'>&#9670; {s['ai_rules']}</span>"
+        pill = f"<span class='pill' id='srcpill'>&#9670; {s['ai_rules']}</span>"
     reply_card = ""
     if p.get("_text") is not None:
         can_send = bool(p.get("_addr"))
@@ -493,7 +563,11 @@ def render_page(p):
 <textarea name='text' style='display:none'>{esc(p.get("_text", ""))}</textarea>
 <p><button type='submit' class='bigbtn'>&#9993; {btn}</button></p></form>
 </div>"""
+    # '</' is escaped so a string can never close the <script> early.
+    think_json = json.dumps({c: STRINGS[c]['thinking'] for c in STRINGS}, ensure_ascii=False).replace("</", "<\\/")
     return _shell(f"""{_bar(pill, s)}
+{_lang_buttons(p.get('lang', 'en'))}
+<div id='clearwrap'>
 <p class='big'><b>{s['demo_page']}</b></p>
 <p style='font-size:18px;'>{s['source']}: {esc(p.get('sender',''))} &middot; {esc(p.get('source_date',''))}</p>
 <div class='layout even'><div>
@@ -505,7 +579,12 @@ def render_page(p):
 {reply_card}
 {risk}
 </div></div>
-<p class='big'><a href='/'>{s['another']}</a></p>""", s)
+<p class='big'><a href='/'>{s['another']}</a></p></div>
+<script>{_LANG_JS}
+var THINK={think_json};
+function cdSwapClear(l){{var seq=cdGuard(l);if(!seq){{return;}}cdSetLang(l);var form=document.querySelector('#clearwrap form[action="/reply"]');if(!form){{cdMark(l);cdDone(seq);return;}}var ts=document.querySelector('#thinking [data-i18n="thinking"]');if(ts&&THINK[l]){{ts.textContent=THINK[l];}}var tb=document.getElementById('thinking');if(tb){{tb.style.display='block';}}var fd=new FormData(form);var body=new URLSearchParams();body.set('sender',fd.get('sender')||'');body.set('subject',fd.get('subject')||'');body.set('text',fd.get('text')||'');body.set('lang',l);var midv=fd.get('mid')||'';if(midv){{body.set('mid',midv);}}fetch('/',{{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}}).then(function(r){{return r.text();}}).then(function(h){{if(cdFresh(seq)){{var doc=new DOMParser().parseFromString(h,'text/html');var nw=doc.getElementById('clearwrap');var cur=document.getElementById('clearwrap');if(nw&&cur){{cur.innerHTML=nw.innerHTML;}}var np=doc.getElementById('srcpill');var lp=document.getElementById('srcpill');if(np&&lp){{lp.outerHTML=np.outerHTML;}}cdMark(l);}}if(tb){{tb.style.display='none';}}cdDone(seq);}}).catch(function(){{if(tb){{tb.style.display='none';}}cdDone(seq);}});}}
+document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdSwapClear(b.getAttribute('data-setlang'));}});}});
+</script>""", s)
 
 def render_reply_draft(to, subject, body_text, lang="en", mid="", addr="", source="rules", model_name="", found=False, orig="", mode="", orig_body=""):
     s = S(lang)
@@ -547,13 +626,37 @@ def render_reply_draft(to, subject, body_text, lang="en", mid="", addr="", sourc
 <div>{s['edit_hint']}</div>
 <textarea rows='9' style='{box}'>{esc(body_text)}</textarea>
 <p class='big'>{s['reply_draft_only']}</p>"""
+    # Frame-swap state: everything this page renders from, carried as
+    # hidden inputs so the swap script can hand it to /reply/frame and
+    # get the same page back in another language. Frame only - the
+    # reader's edited body is restored byte for byte by the script.
+    frame_state = f"""<div id='cdframe' style='display:none'>
+<input type='hidden' name='f_to' value='{esc(to)}'>
+<input type='hidden' name='f_addr' value='{esc(addr)}'>
+<input type='hidden' name='f_subject' value='{esc(subject)}'>
+<input type='hidden' name='f_mid' value='{esc(mid)}'>
+<input type='hidden' name='f_orig' value='{esc(orig)}'>
+<input type='hidden' name='f_mode' value='{esc(mode)}'>
+<input type='hidden' name='f_orig_body' value='{esc(orig_body)}'>
+<input type='hidden' name='f_found' value='{"1" if found else ""}'>
+<input type='hidden' name='f_source' value='{esc(source)}'>
+<input type='hidden' name='f_model' value='{esc(model_name)}'>
+</div>"""
     return _shell(f"""{_bar(pill, s)}
+{_lang_buttons(lang)}
+<div id='draftwrap'>
+{frame_state}
 <h1>{title}</h1>
 <p class='big'><b>{s['draft_check']}</b></p>
 <div class='card'><div class='big'><b>{s['reply_to']}:</b> {esc(to)}</div>
 <div class='big'><b>{s['reply_subject']}:</b> {esc(subject)}</div>
 {send_form}</div>
-<p class='big'><a href='/'>{s['another']}</a></p>""", s)
+</div>
+<p class='big'><a href='/'>{s['another']}</a></p>
+<script>{_LANG_JS}
+function cdSwapDraft(l){{var seq=cdGuard(l);if(!seq){{return;}}cdSetLang(l);var wrap=document.getElementById('draftwrap');if(!wrap){{cdDone(seq);return;}}var ta=wrap.querySelector('textarea');var cur=ta?ta.value:'';function gv(n){{var el=wrap.querySelector('[name="'+n+'"]');return el?el.value:'';}}var body=new URLSearchParams();body.set('to',gv('f_to'));body.set('addr',gv('f_addr'));body.set('subject',gv('f_subject'));body.set('body',cur);body.set('lang',l);body.set('mid',gv('f_mid'));body.set('orig',gv('f_orig'));body.set('mode',gv('f_mode'));body.set('orig_body',gv('f_orig_body'));body.set('found',gv('f_found'));body.set('source',gv('f_source'));body.set('model_name',gv('f_model'));fetch('/reply/frame',{{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}}).then(function(r){{return r.text();}}).then(function(h){{if(cdFresh(seq)){{var doc=new DOMParser().parseFromString(h,'text/html');var nw=doc.getElementById('draftwrap');if(!nw){{var tmp=document.createElement('div');tmp.innerHTML=h;nw=tmp.querySelector('#draftwrap');}}if(nw){{wrap.innerHTML=nw.innerHTML;var nta=wrap.querySelector('textarea');if(nta){{nta.value=cur;}}}}cdMark(l);}}cdDone(seq);}}).catch(function(){{cdDone(seq);}});}}
+document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdSwapDraft(b.getAttribute('data-setlang'));}});}});
+</script>""", s)
 
 def render_reply_sent(to, subject, body_text, sent, lang="en", wrote="", sent_lang=""):
     s = S(lang)

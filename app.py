@@ -150,6 +150,22 @@ def api_rate_ok():
         API_CALLS.append(now)
         return True
 
+LANGS = ("en", "es", "vi")
+
+def page_lang(qs, headers):
+    """A reader page's language, in order: an explicit lang in the URL
+    (validated) wins; then the cdlang cookie - the language switcher
+    sets it on every press, so links that drop ?lang= stop dropping the
+    reader back into English; then English. A bad value never renders."""
+    lang = (qs.get("lang") or [""])[0]
+    if lang in LANGS:
+        return lang
+    for part in (headers.get("Cookie") or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == "cdlang" and value.strip() in LANGS:
+            return value.strip()
+    return "en"
+
 class H(BaseHTTPRequestHandler):
     def _send(self, html, code=200):
         b = html.encode(); self.send_response(code)
@@ -270,9 +286,7 @@ class H(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/connected"):
             q = parse_qs(urlparse(self.path).query)
-            lang = (q.get("lang") or ["en"])[0]
-            if lang not in ("en", "es", "vi"):
-                lang = "en"
+            lang = page_lang(q, self.headers)
             from datetime import datetime, timezone
             try:
                 from zoneinfo import ZoneInfo
@@ -282,9 +296,7 @@ class H(BaseHTTPRequestHandler):
             self._send(render_connected(connector_proof(), lang, checked))
         elif self.path.startswith("/why"):
             q = parse_qs(urlparse(self.path).query)
-            lang = (q.get("lang") or ["en"])[0]
-            if lang not in ("en", "es", "vi"):
-                lang = "en"
+            lang = page_lang(q, self.headers)
             self._send(render_why(lang))
         elif self.path.startswith("/api/followups"):
             items = load_memory()
@@ -307,9 +319,7 @@ class H(BaseHTTPRequestHandler):
                 self._send_json({"error": "Not found"}, 404)
         elif self.path.startswith("/bulk"):
             q = parse_qs(urlparse(self.path).query)
-            lang = (q.get("lang") or ["en"])[0]
-            if lang not in ("en", "es", "vi"):
-                lang = "en"
+            lang = page_lang(q, self.headers)
             try:
                 data = mp_api("/api/v1/messages?limit=50")
                 msgs = data.get("messages", [])
@@ -328,9 +338,7 @@ class H(BaseHTTPRequestHandler):
             self._send(self._clear_one(mid, lang))
         elif self.path.startswith("/inbox"):
             q = parse_qs(urlparse(self.path).query)
-            lang = (q.get("lang") or ["en"])[0]
-            if lang not in ("en", "es", "vi"):
-                lang = "en"
+            lang = page_lang(q, self.headers)
             msgs, up = mp_messages()
             if up and not msgs:
                 with SEED_LOCK:
@@ -372,9 +380,7 @@ class H(BaseHTTPRequestHandler):
             self._send(render_followups_page(rows))
         elif "sample=1" in self.path:
             q = parse_qs(urlparse(self.path).query)
-            lang = (q.get("lang") or ["en"])[0]
-            if lang not in ("en", "es", "vi"):
-                lang = "en"
+            lang = page_lang(q, self.headers)
             # Parallel workflow (Jose Luis's spec, Nov 24): loading the sample
             # ALSO puts the same email into the Mailpit inbox - if it is not
             # already there. The form fills at the same time, below.
@@ -386,9 +392,7 @@ class H(BaseHTTPRequestHandler):
             self._send(render_form("", lang, {"sender": "Maria Lopez", "subject": "Board meeting moved", "text": text}))
         else:
             q = parse_qs(urlparse(self.path).query)
-            lang = (q.get("lang") or ["en"])[0]
-            if lang not in ("en", "es", "vi"):
-                lang = "en"
+            lang = page_lang(q, self.headers)
             mp_seed_if_missing()
             self._send(render_form("", lang))
     def _other_method(self):
@@ -422,6 +426,44 @@ class H(BaseHTTPRequestHandler):
                                               model_name=os.environ.get("CLEARDAY_MODEL", "")))
             else:
                 self._send(render_reply_draft(to, rsubject, body, lang, mid=mid, addr=to, orig=orig, mode="failed"))
+            return
+        if self.path.startswith("/reply/frame"):
+            # Smooth language switch on the draft page: re-render the
+            # frame in a new language around the reader's OWN draft.
+            # The posted body goes back VERBATIM - no re-draft, no
+            # translation, no send, no follow-up writes. The round-trip
+            # state (orig / mode / orig_body / source / found) rides in
+            # as posted fields and is handed straight to the renderer.
+            # keep_blank_values: an explicitly posted empty addr is how
+            # the no-send page variant says "there is no address".
+            length = int(self.headers.get("Content-Length") or 0)
+            f = parse_qs(self.rfile.read(length).decode(errors="replace"), keep_blank_values=True) if length else {}
+            def onef(k):
+                return (f.get(k) or [""])[0]
+            lang = onef("lang")
+            if lang not in ("en", "es", "vi"):
+                lang = "en"
+            orig = onef("orig")
+            if orig not in ("en", "es", "vi"):
+                orig = ""
+            mode = onef("mode")
+            if mode not in ("translated", "failed"):
+                # No usable mode posted: rebuild it from the one marker
+                # the current page does carry - translated=1.
+                mode = "translated" if onef("translated") == "1" else ""
+            orig_body = onef("orig_body") or onef("wrote")
+            to = onef("to")
+            # addr posted under its own name wins; absent entirely, fall
+            # back to the send form's convention (its 'to' IS the address).
+            addr = onef("addr") if "addr" in f else to
+            if not to:
+                to = addr
+            self._send(render_reply_draft(to, onef("subject"), onef("body"), lang,
+                                          mid=onef("mid"), addr=addr,
+                                          source="model" if onef("source") == "model" else "rules",
+                                          model_name=onef("model_name"),
+                                          found=onef("found") == "1",
+                                          orig=orig, mode=mode, orig_body=orig_body))
             return
         if self.path.startswith("/reply") and not self.path.startswith("/reply/send"):
             length = int(self.headers.get("Content-Length") or 0)
@@ -638,9 +680,28 @@ class H(BaseHTTPRequestHandler):
             lang = "en"
         if not text.strip():
             self._send(render_form("<p style='font-size:22px;'><b>Paste a message first.</b></p>", lang)); return
+        # A clear-page language switch re-posts here carrying the reply
+        # form's hidden mid (inbox-born pages only). Resolve the sender
+        # address from the message itself - the same lookup POST /reply
+        # and _clear_one do - so the re-rendered page keeps its identity
+        # (sendable reply card) instead of degrading to draft-only, and
+        # remember() dedupes by that mid instead of stacking a second,
+        # mid-less follow-up row. No mid posted (the paste path), or a
+        # mid that no longer resolves: exactly today's behavior.
+        mid = (data.get("mid") or [""])[0]
+        addr = ""
+        if mid:
+            try:
+                msg = mp_api("/api/v1/message/" + mid)
+                addr = (msg.get("From") or {}).get("Address") or ""
+            except Exception:
+                mid = ""
         page = transform(text, sender, subject, lang)
-        page["_text"] = text; page["_mid"] = ""; page["_addr"] = ""; page["_subject"] = subject
-        _items, _added = remember(load_memory(), page["what"], page["sender"], page.get("lang", lang), subject=subject)
+        page["_text"] = text; page["_mid"] = mid; page["_addr"] = addr; page["_subject"] = subject
+        if mid:
+            _items, _added = remember(load_memory(), page["what"], page["sender"], page.get("lang", lang), mid=mid, subject=subject, addr=addr)
+        else:
+            _items, _added = remember(load_memory(), page["what"], page["sender"], page.get("lang", lang), subject=subject)
         save_memory(_items)
         self._send(render_page(page))
 
