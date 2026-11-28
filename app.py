@@ -115,15 +115,20 @@ def remember(items, what, sender, lang, mid="", subject="", addr="", force=False
     """The ONE follow-up writer (simplicity lens, Nov 28): every door -
     paste, inbox, bulk - saves through here, in ONE record shape.
     Dedupe: a row with a message id is keyed by that id (skipped when
-    already waiting, unless force - the GET inbox door's documented
-    behavior); a row without one is keyed by sender + subject, and
+    already waiting, unless force - the GET inbox door re-clears, and
+    force refreshes that message's row in place instead of stacking a
+    second copy); a row without one is keyed by sender + subject, and
     re-clearing refreshes its one row instead of stacking a copy.
     Returns (items, added)."""
     row = {"what": what, "sender": sender, "lang": lang,
            "mid": mid, "subject": subject, "addr": addr}
     if mid:
-        if not force and any(i.get("mid") == mid for i in items):
-            return items[-20:], False
+        for idx, old in enumerate(items):
+            if old.get("mid") == mid:
+                if not force:
+                    return items[-20:], False
+                items[idx] = row
+                return items[-20:], True
         items.append(row)
         return items[-20:], True
     key = ((sender or "").strip().lower(), (subject or "").strip().lower())
@@ -166,6 +171,42 @@ def page_lang(qs, headers):
             return value.strip()
     return "en"
 
+def frame_badges_earned(mid, addr, subject):
+    """Trust check for POST /reply/frame (skeptic lens, loop 2): the
+    draft page's trust badges - the green 'found the real address' box
+    and the AI-live pill - are honored from posted fields ONLY when
+    the posted address ties to a real inbox message: the posted mid
+    resolves to a message whose From IS that address, or (no usable
+    mid) an inbox message carries that From AND the posted subject
+    (one leading 'Re:' ignored - draft subjects carry it, inbox
+    subjects do not; the same list lookup POST /reply performs).
+    Anything else - forged fields, a dead mid, Mailpit unreachable -
+    earns no badges; the frame still renders, badge-free."""
+    addr = (addr or "").strip().lower()
+    if not addr:
+        return False
+    if mid:
+        try:
+            msg = mp_api("/api/v1/message/" + mid)
+            frm = ((msg.get("From") or {}).get("Address") or "").strip().lower()
+            if frm and frm == addr:
+                return True
+        except Exception:
+            pass
+    subj = (subject or "").strip()
+    bare = subj[3:].strip() if subj.lower().startswith("re:") else subj
+    try:
+        msgs, up = mp_messages()
+        if up:
+            for m in msgs:
+                a = ((m.get("From") or {}).get("Address") or "").strip().lower()
+                s = (m.get("Subject") or "").strip()
+                if a == addr and s and (s == subj or s == bare):
+                    return True
+    except Exception:
+        pass
+    return False
+
 class H(BaseHTTPRequestHandler):
     def _send(self, html, code=200):
         b = html.encode(); self.send_response(code)
@@ -180,8 +221,9 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def _clear_one(self, mid, lang, dedupe=False):
         """Clear ONE inbox message into a clear page + a follow-up.
-        The GET door keeps the original behavior; the POST door and bulk
-        dedupe by message id, so the same email never stacks follow-ups."""
+        The GET door re-clears freely - remember(force) refreshes the
+        message's existing row in place; the POST door and bulk dedupe
+        by message id, so the same email never stacks follow-ups."""
         try:
             msg = mp_api("/api/v1/message/" + mid)
             frm = msg.get("From") or {}
@@ -365,6 +407,8 @@ class H(BaseHTTPRequestHandler):
             save_memory(_items)
             self._send(render_page(page))
         elif self.path.startswith("/followups"):
+            q = parse_qs(urlparse(self.path).query)
+            lang = page_lang(q, self.headers)
             items = load_memory()
             def row(i):
                 s = S(i.get("lang", "en"))
@@ -377,7 +421,7 @@ class H(BaseHTTPRequestHandler):
                 return f"<div style='font-size:22px;padding:10px;'>&#9679; {html.escape(str(i['what']))} — {s['nudge']} {html.escape(str(i['sender']))}{btn}</div>"
             en = S("en")
             rows = "".join(row(i) for i in items) or f"<div style='font-size:22px;padding:10px;'>{en['no_followups']}</div>"
-            self._send(render_followups_page(rows))
+            self._send(render_followups_page(rows, lang))
         elif "sample=1" in self.path:
             q = parse_qs(urlparse(self.path).query)
             lang = page_lang(q, self.headers)
@@ -432,8 +476,11 @@ class H(BaseHTTPRequestHandler):
             # frame in a new language around the reader's OWN draft.
             # The posted body goes back VERBATIM - no re-draft, no
             # translation, no send, no follow-up writes. The round-trip
-            # state (orig / mode / orig_body / source / found) rides in
-            # as posted fields and is handed straight to the renderer.
+            # state (orig / mode / orig_body) rides in as posted fields;
+            # the TRUST state (found / source / model_name) is honored
+            # only when frame_badges_earned ties the posted address to
+            # a real inbox message - otherwise the frame renders as a
+            # rules draft with no found box (badges must be earned).
             # keep_blank_values: an explicitly posted empty addr is how
             # the no-send page variant says "there is no address".
             length = int(self.headers.get("Content-Length") or 0)
@@ -448,21 +495,25 @@ class H(BaseHTTPRequestHandler):
                 orig = ""
             mode = onef("mode")
             if mode not in ("translated", "failed"):
-                # No usable mode posted: rebuild it from the one marker
-                # the current page does carry - translated=1.
-                mode = "translated" if onef("translated") == "1" else ""
-            orig_body = onef("orig_body") or onef("wrote")
+                mode = ""
+            orig_body = onef("orig_body")
             to = onef("to")
-            # addr posted under its own name wins; absent entirely, fall
-            # back to the send form's convention (its 'to' IS the address).
-            addr = onef("addr") if "addr" in f else to
-            if not to:
-                to = addr
+            # The one real poster (cdSwapDraft) always sends addr under
+            # its own name - explicitly, even when empty - and a display
+            # 'to' that is empty only when addr is empty too, so no
+            # addr<->to fallback is reachable from it; both fields are
+            # taken exactly as posted.
+            addr = onef("addr")
+            src = "model" if onef("source") == "model" else "rules"
+            mname = onef("model_name")
+            fnd = onef("found") == "1"
+            if (fnd or src == "model") and not frame_badges_earned(onef("mid"), addr, onef("subject")):
+                fnd, src, mname = False, "rules", ""
             self._send(render_reply_draft(to, onef("subject"), onef("body"), lang,
                                           mid=onef("mid"), addr=addr,
-                                          source="model" if onef("source") == "model" else "rules",
-                                          model_name=onef("model_name"),
-                                          found=onef("found") == "1",
+                                          source=src,
+                                          model_name=mname,
+                                          found=fnd,
                                           orig=orig, mode=mode, orig_body=orig_body))
             return
         if self.path.startswith("/reply") and not self.path.startswith("/reply/send"):

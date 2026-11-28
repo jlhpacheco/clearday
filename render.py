@@ -15,10 +15,12 @@ reader choose their own background color).
 # Home form: the displayed subset of STRINGS ships as a JS object and the
 # radio handler swaps tagged texts in place (see render_form).
 # Clear page / reply draft / inbox: a button row swaps the page's region
-# with the same page fetched in the new language (see _lang_buttons and
-# the swap script in each renderer). The reply-draft swap is frame-only:
+# with the same page fetched in the new language, through one shared
+# helper (cdFetchSwap in _LANG_JS). The reply-draft swap is frame-only:
 # the reader's edited body is carried out and put back byte for byte.
-# NOT swapped: the story dialog body (its texts are baked at render time).
+# The story dialog swaps too: its strings and note HTML ride in the
+# form's embedded dict. Quiet pages (why / proof / bulk / follow-ups)
+# carry the same button row and simply load in the new language.
 # ---------------------------------------------------------------------------
 import json
 import html
@@ -26,7 +28,7 @@ def esc(x):
     return html.escape(str(x))
 
 STRINGS = {
-    "en": {"tagline": "Long message in. <b>1 clear page out.</b>", "language": "Language", "lang_help_q": "How do the language buttons work?", "lang_help": "Pick EN, ES, or VI to read the clear page and write your reply in that language — when you send, your reply goes back in the language the email came in.",
+    "en": {"tagline": "Long message in. <b>1 clear page out.</b>", "language": "Language", "swap_failed": "Couldn't switch languages. Please try again.", "lang_help_q": "How do the language buttons work?", "lang_help": "Pick EN, ES, or VI to read the clear page and write your reply in that language — when you send, your reply goes back in the language the email came in.",
            "from": "From", "subject": "Subject", "paste": "Paste the long message", "button": "Make it clear",
            "demo_warn": "Public demo — please paste sample text only, not real email.",
            "see_followups": "See follow-ups I remember",
@@ -81,7 +83,7 @@ STRINGS = {
            "followups_title": "Follow-ups I remember",
            "demo_entries": "Demo entries — made from sample text pasted by visitors.",
            "no_followups": "No follow-ups waiting.", "nudge": "no reply yet — I will nudge"},
-    "es": {"tagline": "Mensaje largo entra. <b>Una página clara sale.</b>", "language": "Idioma", "lang_help_q": "¿Cómo funcionan los botones de idioma?", "lang_help": "Elige EN, ES o VI para leer la página clara y escribir tu respuesta en ese idioma — al enviar, tu respuesta vuelve en el idioma en que llegó el correo.",
+    "es": {"tagline": "Mensaje largo entra. <b>Una página clara sale.</b>", "language": "Idioma", "swap_failed": "No se pudo cambiar el idioma. Inténtalo de nuevo.", "lang_help_q": "¿Cómo funcionan los botones de idioma?", "lang_help": "Elige EN, ES o VI para leer la página clara y escribir tu respuesta en ese idioma — al enviar, tu respuesta vuelve en el idioma en que llegó el correo.",
            "from": "De", "subject": "Asunto", "paste": "Pega el mensaje largo", "button": "Hazlo claro",
            "demo_warn": "Demostración pública: pega solo texto de ejemplo, no correo real.",
            "see_followups": "Ver los seguimientos que recuerdo",
@@ -136,7 +138,7 @@ STRINGS = {
            "followups_title": "Seguimientos que recuerdo",
            "demo_entries": "Entradas de demostración: creadas con texto de ejemplo pegado por visitantes.",
            "no_followups": "No hay seguimientos en espera.", "nudge": "sin respuesta aún — le recordaré a"},
-    "vi": {"tagline": "Đưa vào tin nhắn dài. <b>Nhận lại một trang rõ ràng.</b>", "language": "Ngôn ngữ", "lang_help_q": "Các nút ngôn ngữ hoạt động thế nào?", "lang_help": "Chọn EN, ES hoặc VI để đọc trang rõ ràng và viết trả lời bằng ngôn ngữ đó — khi gửi, thư trả lời của bạn sẽ trở lại bằng ngôn ngữ của email đã đến.",
+    "vi": {"tagline": "Đưa vào tin nhắn dài. <b>Nhận lại một trang rõ ràng.</b>", "language": "Ngôn ngữ", "swap_failed": "Không đổi được ngôn ngữ. Vui lòng thử lại.", "lang_help_q": "Các nút ngôn ngữ hoạt động thế nào?", "lang_help": "Chọn EN, ES hoặc VI để đọc trang rõ ràng và viết trả lời bằng ngôn ngữ đó — khi gửi, thư trả lời của bạn sẽ trở lại bằng ngôn ngữ của email đã đến.",
            "from": "Người gửi", "subject": "Chủ đề", "paste": "Dán tin nhắn dài", "button": "Làm rõ",
            "demo_warn": "Bản demo công khai — chỉ dán văn bản mẫu, không dán email thật.",
            "see_followups": "Xem những việc tôi ghi nhớ",
@@ -254,8 +256,9 @@ font-weight:bold;background:#FFFDF4;cursor:pointer;margin-right:8px;font-size:20
 .langhelp summary{font-weight:bold;cursor:pointer;color:#123A7A}
 .langhelp p{margin:8px 0 0}
 .langswap{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 4px}
-.langbtn{font-size:20px;padding:6px 18px;margin-top:0}
-.langbtn.on{background:#FFFDF4;color:#123A7A}
+.langswap.busy{opacity:.55}
+.langbtn{font-size:20px;padding:6px 18px;margin-top:0;background:#FFFDF4;color:#123A7A}
+.langbtn.on{background:#123A7A;color:#FFF6D6}
 a{color:#123A7A;font-weight:bold}
 a.btn{display:inline-block;background:#0E7A5F;color:#FFF6D6;border:3px solid #0E7A5F;border-radius:12px;
 padding:12px 22px;font-size:22px;font-weight:bold;text-decoration:none;box-shadow:0 4px 0 rgba(32,36,46,.25);margin-top:10px}
@@ -283,9 +286,12 @@ function fresh(){{var msg=document.getElementById('freshmsg'),fill=document.getE
 </script></body></html>"""
 
 def _bar(right, s):
-    return f"""<div class='topbar'><div class='brand'><div class='mark'>C<span>&#9650;</span></div>
+    # id='topbar' wraps the brand bar AND the nav row as one element, so
+    # a language swap can replace the whole header (pill included) with
+    # the fetched page's header in a single outerHTML swap.
+    return f"""<div id='topbar'><div class='topbar'><div class='brand'><div class='mark'>C<span>&#9650;</span></div>
 <div><h1>ClearDay</h1><div class='brandsub' data-i18n='brand_sub'>{s['brand_sub']}</div></div></div><div>{right}</div></div>
-<div class='navrow'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a><a href='/why' data-i18n='nav_why'>{s['nav_why']}</a><a href='/connected' data-i18n='nav_proof'>{s['nav_proof']}</a></div>"""
+<div class='navrow'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a><a href='/why' data-i18n='nav_why'>{s['nav_why']}</a><a href='/connected' data-i18n='nav_proof'>{s['nav_proof']}</a></div></div>"""
 
 def _why_card(s):
     items = "".join(f"<div>&#10003; {s[k]}</div>" for k in ("why1", "why2", "why3", "why4", "why5"))
@@ -294,16 +300,20 @@ def _why_card(s):
 def render_why(lang="en"):
     s = S(lang)
     return _shell(f"""{_bar(f"<span class='pill'>&#9679; {s['brand_pill']}</span>", s)}
+{_lang_buttons(lang)}
 {_why_card(s)}
-<div class='box plain'><p><a class='btn' href='/'>&#9993; {s['nav_clear']}</a></p></div>""", s)
+<div class='box plain'><p><a class='btn' href='/'>&#9993; {s['nav_clear']}</a></p></div>
+<script>{_LANG_NAV_JS}</script>""", s)
 
 def render_followups_page(rows_html, lang="en"):
     s = S(lang)
     return _shell(f"""{_bar("", s)}
+{_lang_buttons(lang)}
 <div class='box blue'><span class='lbl'>&#9679; {s['followups_title']}</span>
 <p class='big'><b>{s['demo_entries']}</b></p>
 {rows_html}</div>
-<p class='big'><a href='/'>{s['nav_clear']}</a></p>""", s)
+<p class='big'><a href='/'>{s['nav_clear']}</a></p>
+<script>{_LANG_NAV_JS}</script>""", s)
 
 
 def render_bulk(lang="en", waiting=0, results=None, counts=None, up=True):
@@ -323,9 +333,11 @@ def render_bulk(lang="en", waiting=0, results=None, counts=None, up=True):
 <p><button type='submit' class='bigbtn'>&#9993; {s['bulk_btn']}</button></p></form>
 <p style='font-size:18px;'>{s['bulk_cap']}</p>"""
         return _shell(f"""{bar}
+{_lang_buttons(lang)}
 <div class='box blue'><span class='lbl'>&#9632; {s['bulk_title']}</span><div class='big'>{s['bulk_intro']}</div></div>
 {body}
-<p class='big'><a href='/'>{s['nav_clear']}</a></p>""", s)
+<p class='big'><a href='/'>{s['nav_clear']}</a></p>
+<script>{_LANG_NAV_JS}</script>""", s)
     counts = counts or {}
     all_actions = ""
     for r in results:
@@ -386,7 +398,7 @@ _LANG_JS = (
     "function cdMark(l){document.querySelectorAll('[data-setlang]').forEach(function(b){"
     "var on=b.getAttribute('data-setlang')===l;b.classList.toggle('on',on);"
     "b.setAttribute('aria-pressed',on?'true':'false');});}"
-    # Swap guards, shared by cdSwapClear / cdSwapDraft / cdSwapInbox:
+    # Swap guards, shared by cdFetchSwap (the one fetch swapper):
     # a press on the already-active language is a no-op (it must not
     # burn a model call); while a swap fetch is in flight further
     # presses are ignored; and every accepted press takes a sequence
@@ -398,6 +410,55 @@ _LANG_JS = (
     "window.__cdBusy=1;window.__cdSeq=(window.__cdSeq||0)+1;return window.__cdSeq;}"
     "function cdFresh(seq){return seq===window.__cdSeq;}"
     "function cdDone(seq){if(seq===window.__cdSeq){window.__cdBusy=0;}}"
+    # cdFetchSwap: the ONE fetch swapper (loop 2). Per page only the
+    # config differs: opts = {url (string or fn(l)), init (fn(l) ->
+    # fetch init, or null to abort), wrapId, before(l), after(doc),
+    # always()}. The helper owns the rest: the guard, the busy look on
+    # the button row, hiding last press's failure note, swapping the
+    # wrap region AND the #topbar header, and - only after the new
+    # wrap is really in - setting the cookie and marking the button.
+    # Any failure (fetch error, missing wrap, aborted init) shows the
+    # #swapfail line and leaves the page exactly as it was.
+    "function cdFetchSwap(l,opts){"
+    "var seq=cdGuard(l);if(!seq){return;}"
+    "var row=document.querySelector('.langswap');"
+    "var sf=document.getElementById('swapfail');"
+    "if(sf){sf.style.display='none';}"
+    "if(row){row.classList.add('busy');}"
+    "function fail(){if(sf){sf.style.display='';}}"
+    "function done(){if(row){row.classList.remove('busy');}"
+    "if(opts.always){opts.always();}cdDone(seq);}"
+    "var init=null;"
+    "if(opts.init){try{init=opts.init(l);}catch(e){init=null;}"
+    "if(init===null){fail();done();return;}}"
+    "if(opts.before){opts.before(l);}"
+    "var url=(typeof opts.url==='function')?opts.url(l):opts.url;"
+    "fetch(url,init||{}).then(function(r){return r.text();})"
+    ".then(function(h){"
+    "if(cdFresh(seq)){"
+    "var doc=new DOMParser().parseFromString(h,'text/html');"
+    "var nw=doc.getElementById(opts.wrapId);"
+    "var cur=document.getElementById(opts.wrapId);"
+    "if(nw&&cur){cur.innerHTML=nw.innerHTML;"
+    "var ntb=doc.getElementById('topbar');"
+    "var ltb=document.getElementById('topbar');"
+    "if(ntb&&ltb){ltb.outerHTML=ntb.outerHTML;}"
+    "if(opts.after){opts.after(doc);}"
+    "cdSetLang(l);cdMark(l);}"
+    "else{fail();}}"
+    "done();})"
+    ".catch(function(){if(cdFresh(seq)){fail();}done();});}"
+)
+
+# Quiet pages (why / proof / bulk form / follow-ups) hold no typed
+# state, so their honest switch is a plain load in the new language:
+# same button row, cookie set first so the choice sticks.
+_LANG_NAV_JS = _LANG_JS + (
+    "document.querySelectorAll('[data-setlang]').forEach(function(b){"
+    "b.addEventListener('click',function(){"
+    "var l=b.getAttribute('data-setlang');"
+    "if(l===cdCur()){return;}cdSetLang(l);"
+    "location=location.pathname+'?lang='+l;});});"
 )
 
 def _lang_buttons(lang):
@@ -410,7 +471,11 @@ def _lang_buttons(lang):
     btns = "".join(
         f"<button type='button' class='langbtn{' on' if c == lang else ''}' data-setlang='{c}' aria-pressed='{'true' if c == lang else 'false'}'>{c.upper()}</button>"
         for c in ("en", "es", "vi"))
-    return f"<div class='langswap' role='group' aria-label='Language'><b>{s['language']}</b>{btns}</div>"
+    # The failure line sits under the row, hidden, in the language the
+    # reader is reading now; cdFetchSwap unhides it when a switch
+    # fails and hides it again on the next press.
+    return (f"<div class='langswap' role='group' aria-label='Language'><b>{s['language']}</b>{btns}</div>"
+            f"<div id='swapfail' class='big' style='display:none'><b>{s['swap_failed']}</b></div>")
 
 def render_inbox(messages, lang="en", down=False):
     s = S(lang)
@@ -439,8 +504,8 @@ def render_inbox(messages, lang="en", down=False):
 </div>
 {_raw_card(s)}
 <script>{_LANG_JS}
-function cdSwapInbox(l){{var seq=cdGuard(l);if(!seq){{return;}}cdSetLang(l);fetch('/inbox?lang='+l).then(function(r){{return r.text();}}).then(function(h){{if(cdFresh(seq)){{var doc=new DOMParser().parseFromString(h,'text/html');var nw=doc.getElementById('inboxwrap');var cur=document.getElementById('inboxwrap');if(nw&&cur){{cur.innerHTML=nw.innerHTML;}}cdMark(l);}}cdDone(seq);}}).catch(function(){{cdDone(seq);}});}}
-document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdSwapInbox(b.getAttribute('data-setlang'));}});}});
+var CD_INBOX={{url:function(l){{return '/inbox?lang='+l;}},wrapId:'inboxwrap'}};
+document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdFetchSwap(b.getAttribute('data-setlang'),CD_INBOX);}});}});
 </script>""", s)
 
 def _story_note_html(s):
@@ -455,14 +520,14 @@ def _raw_card(s):
 <div class='big' data-i18n='story_lead'>{lead}</div>
 <div class='big' style='margin-top:8px;'>{btn}</div></div>
 <dialog id='rawbox' aria-label="{esc(s['story_btn'])}">
-<div>{_story_note_html(s)}</div>
-<div class='cardtitle' style='margin-top:18px;'>{s['raw_dialog_title']}</div>
-<div id='freshmsg'>{s['fresh_step1']}</div><div class='freshtrack'><div id='freshfill'></div></div>
-<div><a class='btn' id='seeemail' href='#rawmail' style='display:none'>{s['see_email']} &#8595;</a> <button type='button' class='btn' id='rawclose'>{s['raw_close_plain']}</button></div>
+<div id='storynote'>{_story_note_html(s)}</div>
+<div class='cardtitle' style='margin-top:18px;' data-i18n='raw_dialog_title'>{s['raw_dialog_title']}</div>
+<div id='freshmsg' data-i18n='fresh_step1'>{s['fresh_step1']}</div><div class='freshtrack'><div id='freshfill'></div></div>
+<div><a class='btn' id='seeemail' href='#rawmail' style='display:none'><span data-i18n='see_email'>{s['see_email']}</span> &#8595;</a> <button type='button' class='btn' id='rawclose' data-i18n='raw_close_plain'>{s['raw_close_plain']}</button></div>
 <iframe id='rawmail' src='/mailpit/' title='Mailpit' loading='lazy'></iframe>
 </dialog>
 <script>
-window.__fresh1={json.dumps(s['fresh_step1'])};window.__fresh2={json.dumps(s['fresh_step2'])};
+window.__fresh1={json.dumps(s['fresh_step1']).replace("</", "<\\/")};window.__fresh2={json.dumps(s['fresh_step2']).replace("</", "<\\/")};
 document.addEventListener('click',function(e){{var a=e.target.closest?e.target.closest('a.rawbtn'):null;if(a){{e.preventDefault();var d=document.getElementById('rawbox');if(d&&d.showModal){{d.showModal();fresh();}}else{{window.open(a.href,'_blank');}}}}
 function land(){{fetch('/mailpit/api/v1/messages').then(function(r){{return r.json();}}).then(function(j){{var ms=j.messages||[];var m=null;for(var i=0;i<ms.length;i++){{if(ms[i].Subject==='Board meeting moved'){{m=ms[i];break;}}}}if(!m&&ms.length){{m=ms[0];}}if(m){{var f=document.querySelector('#rawbox iframe');if(f){{f.src='/mailpit/view/'+m.ID;}}}}}}).catch(function(){{}});}}var se3=e.target.closest?e.target.closest('#seeemail'):null;if(se3){{e.preventDefault();var f3=document.getElementById('rawmail');if(f3){{f3.scrollIntoView({{block:'nearest'}});}}}}var c=e.target.closest?e.target.closest('#rawclose'):null;if(c){{var d2=document.getElementById('rawbox');if(d2){{d2.close();}}}}}});
 </script>"""
@@ -482,6 +547,7 @@ def render_form(extra="", lang="en", prefill=None):
     # text in place - no reload, typed field values untouched.
     swap_keys = ("brand_pill", "brand_sub", "nav_clear", "nav_why", "nav_proof", "thinking",
                  "hero1", "hero2", "hero_sub", "story_btn",
+                 "raw_dialog_title", "fresh_step1", "fresh_step2", "see_email", "raw_close_plain",
                  "sample_title", "sample_line", "sample_btn", "sample_loaded",
                  "language", "lang_help_q", "lang_help",
                  "from", "subject", "paste", "demo_warn", "button",
@@ -491,6 +557,10 @@ def render_form(extra="", lang="en", prefill=None):
     for _code, _d in STRINGS.items():
         _sub = {k: _d[k] for k in swap_keys if k in _d}
         _sub["story_lead"] = _d["inbox_raw_note"].split("[[MAILPIT]]")[0].split("\n")[0].strip()
+        # The story dialog's note is HTML, not a tagged text: it rides
+        # in the dict under its own key and the handler swaps the note
+        # container's innerHTML (the dialog's other texts are tagged).
+        _sub["story_note_html"] = _story_note_html(_d)
         i18n[_code] = _sub
     # '</' is escaped so a string can never close the <script> early.
     i18n_json = json.dumps(i18n, ensure_ascii=False).replace("</", "<\\/")
@@ -524,7 +594,8 @@ def render_form(extra="", lang="en", prefill=None):
 <div class='step'><div class='num'>03</div><div><b data-i18n='step3'>{s['step3']}</b></div></div></div>
 <div class='card trust'><div>&#10003; <span data-i18n='trust1'>{s['trust1']}</span></div><div>&#10003; <span data-i18n='trust2'>{s['trust2']}</span></div><div>&#10003; <span data-i18n='trust3'>{s['trust3']}</span></div></div>
 </div></div>
-<p class='big'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a></p>{scroll}<script>var I18N={i18n_json};document.querySelectorAll('input[name=lang]').forEach(function(r){{r.addEventListener('change',function(){{document.cookie='cdlang='+r.value+'; path=/; max-age=31536000';var d=I18N[r.value];if(!d){{return;}}document.querySelectorAll('[data-i18n]').forEach(function(el){{var k=el.getAttribute('data-i18n');if(d[k]!=null){{el.textContent=d[k];}}}});document.querySelectorAll("a[href*='sample=1']").forEach(function(a){{a.href='/?sample=1&lang='+r.value;}});document.documentElement.lang=r.value;}});}});</script>""", s)
+<p class='big'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a></p>{scroll}<script>{_LANG_JS}
+var I18N={i18n_json};document.querySelectorAll('input[name=lang]').forEach(function(r){{r.addEventListener('change',function(){{cdSetLang(r.value);var d=I18N[r.value];if(!d){{return;}}document.querySelectorAll('[data-i18n]').forEach(function(el){{var k=el.getAttribute('data-i18n');if(d[k]!=null){{el.textContent=d[k];}}}});var sn=document.getElementById('storynote');if(sn&&d.story_note_html!=null){{sn.innerHTML=d.story_note_html;}}if(d.fresh_step1!=null){{window.__fresh1=d.fresh_step1;window.STEP1=d.fresh_step1;}}if(d.fresh_step2!=null){{window.__fresh2=d.fresh_step2;window.STEP2=d.fresh_step2;}}document.querySelectorAll("a[href*='sample=1']").forEach(function(a){{a.href='/?sample=1&lang='+r.value;}});document.documentElement.lang=r.value;}});}});</script>""", s)
 
 def _dates_html(p, s):
     """The DATES + NUMBERS lines: labeled when the rules found cue words
@@ -582,8 +653,11 @@ def render_page(p):
 <p class='big'><a href='/'>{s['another']}</a></p></div>
 <script>{_LANG_JS}
 var THINK={think_json};
-function cdSwapClear(l){{var seq=cdGuard(l);if(!seq){{return;}}cdSetLang(l);var form=document.querySelector('#clearwrap form[action="/reply"]');if(!form){{cdMark(l);cdDone(seq);return;}}var ts=document.querySelector('#thinking [data-i18n="thinking"]');if(ts&&THINK[l]){{ts.textContent=THINK[l];}}var tb=document.getElementById('thinking');if(tb){{tb.style.display='block';}}var fd=new FormData(form);var body=new URLSearchParams();body.set('sender',fd.get('sender')||'');body.set('subject',fd.get('subject')||'');body.set('text',fd.get('text')||'');body.set('lang',l);var midv=fd.get('mid')||'';if(midv){{body.set('mid',midv);}}fetch('/',{{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}}).then(function(r){{return r.text();}}).then(function(h){{if(cdFresh(seq)){{var doc=new DOMParser().parseFromString(h,'text/html');var nw=doc.getElementById('clearwrap');var cur=document.getElementById('clearwrap');if(nw&&cur){{cur.innerHTML=nw.innerHTML;}}var np=doc.getElementById('srcpill');var lp=document.getElementById('srcpill');if(np&&lp){{lp.outerHTML=np.outerHTML;}}cdMark(l);}}if(tb){{tb.style.display='none';}}cdDone(seq);}}).catch(function(){{if(tb){{tb.style.display='none';}}cdDone(seq);}});}}
-document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdSwapClear(b.getAttribute('data-setlang'));}});}});
+var CD_CLEAR={{url:'/',wrapId:'clearwrap',
+init:function(l){{var form=document.querySelector('#clearwrap form[action="/reply"]');if(!form){{return null;}}var fd=new FormData(form);var body=new URLSearchParams();body.set('sender',fd.get('sender')||'');body.set('subject',fd.get('subject')||'');body.set('text',fd.get('text')||'');body.set('lang',l);var midv=fd.get('mid')||'';if(midv){{body.set('mid',midv);}}return {{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}};}},
+before:function(l){{var ts=document.querySelector('#thinking [data-i18n="thinking"]');if(ts&&THINK[l]){{ts.textContent=THINK[l];}}var tb=document.getElementById('thinking');if(tb){{tb.style.display='block';}}}},
+always:function(){{var tb=document.getElementById('thinking');if(tb){{tb.style.display='none';}}}}}};
+document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdFetchSwap(b.getAttribute('data-setlang'),CD_CLEAR);}});}});
 </script>""", s)
 
 def render_reply_draft(to, subject, body_text, lang="en", mid="", addr="", source="rules", model_name="", found=False, orig="", mode="", orig_body=""):
@@ -651,11 +725,14 @@ def render_reply_draft(to, subject, body_text, lang="en", mid="", addr="", sourc
 <div class='card'><div class='big'><b>{s['reply_to']}:</b> {esc(to)}</div>
 <div class='big'><b>{s['reply_subject']}:</b> {esc(subject)}</div>
 {send_form}</div>
-</div>
 <p class='big'><a href='/'>{s['another']}</a></p>
+</div>
 <script>{_LANG_JS}
-function cdSwapDraft(l){{var seq=cdGuard(l);if(!seq){{return;}}cdSetLang(l);var wrap=document.getElementById('draftwrap');if(!wrap){{cdDone(seq);return;}}var ta=wrap.querySelector('textarea');var cur=ta?ta.value:'';function gv(n){{var el=wrap.querySelector('[name="'+n+'"]');return el?el.value:'';}}var body=new URLSearchParams();body.set('to',gv('f_to'));body.set('addr',gv('f_addr'));body.set('subject',gv('f_subject'));body.set('body',cur);body.set('lang',l);body.set('mid',gv('f_mid'));body.set('orig',gv('f_orig'));body.set('mode',gv('f_mode'));body.set('orig_body',gv('f_orig_body'));body.set('found',gv('f_found'));body.set('source',gv('f_source'));body.set('model_name',gv('f_model'));fetch('/reply/frame',{{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}}).then(function(r){{return r.text();}}).then(function(h){{if(cdFresh(seq)){{var doc=new DOMParser().parseFromString(h,'text/html');var nw=doc.getElementById('draftwrap');if(!nw){{var tmp=document.createElement('div');tmp.innerHTML=h;nw=tmp.querySelector('#draftwrap');}}if(nw){{wrap.innerHTML=nw.innerHTML;var nta=wrap.querySelector('textarea');if(nta){{nta.value=cur;}}}}cdMark(l);}}cdDone(seq);}}).catch(function(){{cdDone(seq);}});}}
-document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdSwapDraft(b.getAttribute('data-setlang'));}});}});
+var cdDraftCur='';
+var CD_DRAFT={{url:'/reply/frame',wrapId:'draftwrap',
+init:function(l){{var wrap=document.getElementById('draftwrap');if(!wrap){{return null;}}var ta=wrap.querySelector('textarea');cdDraftCur=ta?ta.value:'';function gv(n){{var el=wrap.querySelector('[name="'+n+'"]');return el?el.value:'';}}var body=new URLSearchParams();body.set('to',gv('f_to'));body.set('addr',gv('f_addr'));body.set('subject',gv('f_subject'));body.set('body',cdDraftCur);body.set('lang',l);body.set('mid',gv('f_mid'));body.set('orig',gv('f_orig'));body.set('mode',gv('f_mode'));body.set('orig_body',gv('f_orig_body'));body.set('found',gv('f_found'));body.set('source',gv('f_source'));body.set('model_name',gv('f_model'));return {{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}};}},
+after:function(doc){{var wrap=document.getElementById('draftwrap');var nta=wrap?wrap.querySelector('textarea'):null;if(nta){{nta.value=cdDraftCur;}}}}}};
+document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdFetchSwap(b.getAttribute('data-setlang'),CD_DRAFT);}});}});
 </script>""", s)
 
 def render_reply_sent(to, subject, body_text, sent, lang="en", wrote="", sent_lang=""):
@@ -712,6 +789,7 @@ def render_connected(proof, lang="en", checked=""):
         tg_html = f"""<div class='card'><div class='cardtitle'>&#9654; Together AI {pill(False)}</div>
 <div class='prow'>{esc(tg.get('error', ''))}</div></div>"""
     return _shell(f"""{_bar(f"<span class='pill'>&#9679; {s['brand_pill']}</span>", s)}
+{_lang_buttons(lang)}
 <div class='hero' style='font-size:34px'>&#9670; {s['proof_title']}</div>
 <div class='big'>{s['proof_sub']}</div>
 <div class='big'><b>{s['proof_checked']}:</b> {esc(checked)}</div>
@@ -720,4 +798,5 @@ def render_connected(proof, lang="en", checked=""):
 {tg_html}
 </div>
 <div class='big'>{s['proof_note']}</div>
-<div class='box plain'><p><a class='btn' href='/'>&#9993; {s['nav_clear']}</a></p></div>""", s)
+<div class='box plain'><p><a class='btn' href='/'>&#9993; {s['nav_clear']}</a></p></div>
+<script>{_LANG_NAV_JS}</script>""", s)
