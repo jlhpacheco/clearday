@@ -180,6 +180,7 @@ def frame_badges_earned(mid, addr, subject):
     mid) an inbox message carries that From AND the posted subject
     (one leading 'Re:' ignored - draft subjects carry it, inbox
     subjects do not; the same list lookup POST /reply performs).
+    Address and subject both compare case-insensitively.
     Anything else - forged fields, a dead mid, Mailpit unreachable -
     earns no badges; the frame still renders, badge-free."""
     addr = (addr or "").strip().lower()
@@ -201,7 +202,7 @@ def frame_badges_earned(mid, addr, subject):
             for m in msgs:
                 a = ((m.get("From") or {}).get("Address") or "").strip().lower()
                 s = (m.get("Subject") or "").strip()
-                if a == addr and s and (s == subj or s == bare):
+                if a == addr and s and (s.lower() == subj.lower() or s.lower() == bare.lower()):
                     return True
     except Exception:
         pass
@@ -477,10 +478,10 @@ class H(BaseHTTPRequestHandler):
             # The posted body goes back VERBATIM - no re-draft, no
             # translation, no send, no follow-up writes. The round-trip
             # state (orig / mode / orig_body) rides in as posted fields;
-            # the TRUST state (found / source / model_name) is honored
-            # only when frame_badges_earned ties the posted address to
-            # a real inbox message - otherwise the frame renders as a
-            # rules draft with no found box (badges must be earned).
+            # the TRUST state is honored only as earned, and each badge
+            # earns separately (badges must be earned): the found box by
+            # the address tie (frame_badges_earned), the AI pill by the
+            # model name matching the configured model exactly.
             # keep_blank_values: an explicitly posted empty addr is how
             # the no-send page variant says "there is no address".
             length = int(self.headers.get("Content-Length") or 0)
@@ -507,8 +508,25 @@ class H(BaseHTTPRequestHandler):
             src = "model" if onef("source") == "model" else "rules"
             mname = onef("model_name")
             fnd = onef("found") == "1"
-            if (fnd or src == "model") and not frame_badges_earned(onef("mid"), addr, onef("subject")):
-                fnd, src, mname = False, "rules", ""
+            # Two badges, two INDEPENDENT earnings (skeptic, loop 3):
+            # (a) the found box is earned by the ADDRESS tie alone -
+            #     frame_badges_earned, exactly as loop 2;
+            # (b) the AI pill is earned by the NAME alone: the posted
+            #     model_name must be exactly the configured model - the
+            #     same CLEARDAY_MODEL value the real draft paths stamp
+            #     (POST /reply above, clearday.transform). A genuine
+            #     (mid + addr) carrying an invented name earns the box
+            #     but renders as a rules draft; the no-send paste-path
+            #     draft (empty addr - no address tie exists to check)
+            #     keeps its true pill when the name is the true one.
+            #     With no model configured there is no name to earn
+            #     against, so no pill is earned.
+            if fnd and not frame_badges_earned(onef("mid"), addr, onef("subject")):
+                fnd = False
+            if src == "model":
+                configured = os.environ.get("CLEARDAY_MODEL", "")
+                if not configured or mname != configured:
+                    src, mname = "rules", ""
             self._send(render_reply_draft(to, onef("subject"), onef("body"), lang,
                                           mid=onef("mid"), addr=addr,
                                           source=src,

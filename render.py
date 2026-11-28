@@ -14,13 +14,14 @@ reader choose their own background color).
 # and sets the cdlang cookie so the server remembers the choice.
 # Home form: the displayed subset of STRINGS ships as a JS object and the
 # radio handler swaps tagged texts in place (see render_form).
-# Clear page / reply draft / inbox: a button row swaps the page's region
-# with the same page fetched in the new language, through one shared
-# helper (cdFetchSwap in _LANG_JS). The reply-draft swap is frame-only:
+# Clear page / reply draft / inbox / quiet pages (why / proof / bulk
+# form / follow-ups): a button row swaps the page's region with the
+# same page fetched in the new language, through one shared helper
+# (cdFetchSwap in _LANG_FETCH_JS). The reply-draft swap is frame-only:
 # the reader's edited body is carried out and put back byte for byte.
 # The story dialog swaps too: its strings and note HTML ride in the
-# form's embedded dict. Quiet pages (why / proof / bulk / follow-ups)
-# carry the same button row and simply load in the new language.
+# form's embedded dict, and on the inbox page the whole story region
+# (#storycard) swaps along with the inbox region.
 # ---------------------------------------------------------------------------
 import json
 import html
@@ -301,19 +302,31 @@ def render_why(lang="en"):
     s = S(lang)
     return _shell(f"""{_bar(f"<span class='pill'>&#9679; {s['brand_pill']}</span>", s)}
 {_lang_buttons(lang)}
+<div id='pagewrap'>
 {_why_card(s)}
 <div class='box plain'><p><a class='btn' href='/'>&#9993; {s['nav_clear']}</a></p></div>
-<script>{_LANG_NAV_JS}</script>""", s)
+</div>
+<script>{_LANG_FETCH_JS}
+var CD_FAIL={_FAIL_JSON};
+var CD_WHY={{url:function(l){{return '/why?lang='+l;}},wrapId:'pagewrap'}};
+cdWire(CD_WHY);
+</script>""", s)
 
 def render_followups_page(rows_html, lang="en"):
     s = S(lang)
     return _shell(f"""{_bar("", s)}
 {_lang_buttons(lang)}
+<div id='pagewrap'>
 <div class='box blue'><span class='lbl'>&#9679; {s['followups_title']}</span>
 <p class='big'><b>{s['demo_entries']}</b></p>
 {rows_html}</div>
 <p class='big'><a href='/'>{s['nav_clear']}</a></p>
-<script>{_LANG_NAV_JS}</script>""", s)
+</div>
+<script>{_LANG_FETCH_JS}
+var CD_FAIL={_FAIL_JSON};
+var CD_FOLLOWUPS={{url:function(l){{return '/followups?lang='+l;}},wrapId:'pagewrap'}};
+cdWire(CD_FOLLOWUPS);
+</script>""", s)
 
 
 def render_bulk(lang="en", waiting=0, results=None, counts=None, up=True):
@@ -334,10 +347,16 @@ def render_bulk(lang="en", waiting=0, results=None, counts=None, up=True):
 <p style='font-size:18px;'>{s['bulk_cap']}</p>"""
         return _shell(f"""{bar}
 {_lang_buttons(lang)}
+<div id='pagewrap'>
 <div class='box blue'><span class='lbl'>&#9632; {s['bulk_title']}</span><div class='big'>{s['bulk_intro']}</div></div>
 {body}
 <p class='big'><a href='/'>{s['nav_clear']}</a></p>
-<script>{_LANG_NAV_JS}</script>""", s)
+</div>
+<script>{_LANG_FETCH_JS}
+var CD_FAIL={_FAIL_JSON};
+var CD_BULK={{url:function(l){{return '/bulk?lang='+l;}},wrapId:'pagewrap'}};
+cdWire(CD_BULK);
+</script>""", s)
     counts = counts or {}
     all_actions = ""
     for r in results:
@@ -393,89 +412,170 @@ def render_bulk(lang="en", waiting=0, results=None, counts=None, up=True):
 {more}
 <p class='big'><a href='/'>{s['another']}</a></p>""", s)
 
-_LANG_JS = (
+# ---------------------------------------------------------------------------
+# Shared language-switch JS, split by need (loop 3). CORE carries the
+# cookie write, the button mark, the current-language read, and the
+# press guard - every page with language buttons ships it, and the
+# home form ships ONLY this (its swap is an in-page dict swap, no
+# fetch). The FETCH layer adds cdFetchSwap + cdWire and ships only on
+# pages that swap by fetching: the clear page, the reply draft, the
+# inbox, and the quiet pages (why / proof / bulk form / follow-ups),
+# which melt in place through the same helper.
+_LANG_CORE_JS = (
     "function cdSetLang(l){document.cookie='cdlang='+l+'; path=/; max-age=31536000';}"
     "function cdMark(l){document.querySelectorAll('[data-setlang]').forEach(function(b){"
     "var on=b.getAttribute('data-setlang')===l;b.classList.toggle('on',on);"
     "b.setAttribute('aria-pressed',on?'true':'false');});}"
     # Swap guards, shared by cdFetchSwap (the one fetch swapper):
     # a press on the already-active language is a no-op (it must not
-    # burn a model call); while a swap fetch is in flight further
-    # presses are ignored; and every accepted press takes a sequence
-    # number, so a response that arrives late can never overwrite the
-    # page a newer press asked for.
+    # burn a model call); while a swap is in flight further presses
+    # are ignored; and every accepted press takes a sequence number,
+    # so a response that arrives late can never overwrite the page a
+    # newer press asked for.
     "function cdCur(){var b=document.querySelector('[data-setlang].on');"
     "return b?b.getAttribute('data-setlang'):'';}"
     "function cdGuard(l){if(l===cdCur()||window.__cdBusy){return 0;}"
     "window.__cdBusy=1;window.__cdSeq=(window.__cdSeq||0)+1;return window.__cdSeq;}"
+)
+
+_LANG_FETCH_JS = _LANG_CORE_JS + (
     "function cdFresh(seq){return seq===window.__cdSeq;}"
     "function cdDone(seq){if(seq===window.__cdSeq){window.__cdBusy=0;}}"
-    # cdFetchSwap: the ONE fetch swapper (loop 2). Per page only the
-    # config differs: opts = {url (string or fn(l)), init (fn(l) ->
-    # fetch init, or null to abort), wrapId, before(l), after(doc),
-    # always()}. The helper owns the rest: the guard, the busy look on
-    # the button row, hiding last press's failure note, swapping the
-    # wrap region AND the #topbar header, and - only after the new
-    # wrap is really in - setting the cookie and marking the button.
-    # Any failure (fetch error, missing wrap, aborted init) shows the
-    # #swapfail line and leaves the page exactly as it was.
+    # Snapshot cache (loop 3): the regions of each language this page
+    # has already rendered, keyed by language - {wrap, topbar, extra}.
+    # Seeded with the starting language at the first press and filled
+    # from every fetched page, so switching BACK to a language is
+    # instant: no second fetch, no second model call, no re-draft.
+    "function cdSnapLive(opts){var o={wrap:null,topbar:null,extra:{}};"
+    "var w=document.getElementById(opts.wrapId);if(w){o.wrap=w.innerHTML;}"
+    "var tb=document.getElementById('topbar');if(tb){o.topbar=tb.outerHTML;}"
+    "(opts.extra||[]).forEach(function(id){var el=document.getElementById(id);"
+    "if(el){o.extra[id]=el.innerHTML;}});return o;}"
+    "function cdSnapDoc(doc,opts){var o={wrap:null,topbar:null,extra:{}};"
+    "var w=doc.getElementById(opts.wrapId);if(w){o.wrap=w.innerHTML;}"
+    "var tb=doc.getElementById('topbar');if(tb){o.topbar=tb.outerHTML;}"
+    "(opts.extra||[]).forEach(function(id){var el=doc.getElementById(id);"
+    "if(el){o.extra[id]=el.innerHTML;}});return o;}"
+    "function cdApplySnap(snap,opts){if(!snap||snap.wrap==null){return 0;}"
+    "var cur=document.getElementById(opts.wrapId);if(!cur){return 0;}"
+    "cur.innerHTML=snap.wrap;"
+    "if(snap.topbar){var ltb=document.getElementById('topbar');"
+    "if(ltb){ltb.outerHTML=snap.topbar;}}"
+    "(opts.extra||[]).forEach(function(id){if(snap.extra[id]!=null){"
+    "var el=document.getElementById(id);if(el){el.innerHTML=snap.extra[id];}}});"
+    "return 1;}"
+    # cdFetchSwap: the ONE fetch swapper. Per page only the config
+    # differs: opts = {url (string or fn(l)), init (fn(l) -> a state
+    # object {fetch: <fetch init>, ...page fields}, or null to abort),
+    # wrapId, extra (more region ids, swapped when both pages have
+    # them), before(l), recapture(state), after(state), always()}.
+    # The helper owns the rest: the guard, the busy look on the button
+    # row, hiding last press's failure note, the snapshot cache, a
+    # 60 s timeout (the server caps model calls at 45 s; a fetch that
+    # never settles must not wedge the switch), swapping the wrap
+    # region AND the #topbar header AND any extra regions, and - only
+    # after the new regions are really in - setting the cookie and
+    # marking the button. init's state object is handed to
+    # recapture(state) just before the fetched regions land (so a
+    # page can re-read live values the reader changed mid-flight) and
+    # then to after(state). Any failure (fetch error, timeout,
+    # missing wrap, aborted init) shows the #swapfail line IN THE
+    # PRESSED LANGUAGE (from the page's CD_FAIL dict) and leaves the
+    # page exactly as it was; a response that lands after the timeout
+    # or after a newer press applies nothing.
     "function cdFetchSwap(l,opts){"
     "var seq=cdGuard(l);if(!seq){return;}"
+    "if(!window.__cdCache){window.__cdCache={};}"
+    "var startLang=cdCur();"
+    "if(startLang&&!window.__cdCache[startLang]){"
+    "window.__cdCache[startLang]=cdSnapLive(opts);}"
     "var row=document.querySelector('.langswap');"
     "var sf=document.getElementById('swapfail');"
     "if(sf){sf.style.display='none';}"
     "if(row){row.classList.add('busy');}"
-    "function fail(){if(sf){sf.style.display='';}}"
-    "function done(){if(row){row.classList.remove('busy');}"
+    "var settled=0,timer=null,ctl=null;"
+    "function fail(){if(sf){"
+    "if(window.CD_FAIL&&CD_FAIL[l]){"
+    "var bb=sf.getElementsByTagName('b')[0];"
+    "if(bb){bb.textContent=CD_FAIL[l];}else{sf.textContent=CD_FAIL[l];}}"
+    "sf.style.display='';}}"
+    "function done(){if(timer){clearTimeout(timer);timer=null;}"
+    "if(row){row.classList.remove('busy');}"
     "if(opts.always){opts.always();}cdDone(seq);}"
-    "var init=null;"
-    "if(opts.init){try{init=opts.init(l);}catch(e){init=null;}"
-    "if(init===null){fail();done();return;}}"
+    "var state;"
+    "if(opts.init){try{state=opts.init(l);}catch(e){state=null;}"
+    "if(state===null){fail();done();return;}}"
+    # Cache hit: a confirmed swap with no fetch. init/after still
+    # run, so the draft page's textarea transplant works identically.
+    "if(cdApplySnap(window.__cdCache[l],opts)){"
+    "if(opts.after){opts.after(state);}"
+    "cdSetLang(l);cdMark(l);done();return;}"
     "if(opts.before){opts.before(l);}"
+    "var fi=(state&&state.fetch)?state.fetch:{};"
+    "if('AbortController' in window){try{ctl=new AbortController();"
+    "fi.signal=ctl.signal;}catch(e){ctl=null;}}"
+    "timer=setTimeout(function(){if(settled){return;}settled=1;"
+    "if(ctl){try{ctl.abort();}catch(e){}}"
+    "if(cdFresh(seq)){fail();}done();},60000);"
     "var url=(typeof opts.url==='function')?opts.url(l):opts.url;"
-    "fetch(url,init||{}).then(function(r){return r.text();})"
+    "fetch(url,fi).then(function(r){return r.text();})"
     ".then(function(h){"
+    "if(settled){return;}settled=1;"
     "if(cdFresh(seq)){"
     "var doc=new DOMParser().parseFromString(h,'text/html');"
     "var nw=doc.getElementById(opts.wrapId);"
     "var cur=document.getElementById(opts.wrapId);"
-    "if(nw&&cur){cur.innerHTML=nw.innerHTML;"
+    "if(nw&&cur){"
+    "if(opts.recapture){opts.recapture(state);}"
+    "window.__cdCache[l]=cdSnapDoc(doc,opts);"
+    "cur.innerHTML=nw.innerHTML;"
     "var ntb=doc.getElementById('topbar');"
     "var ltb=document.getElementById('topbar');"
     "if(ntb&&ltb){ltb.outerHTML=ntb.outerHTML;}"
-    "if(opts.after){opts.after(doc);}"
+    "(opts.extra||[]).forEach(function(id){"
+    "var ne=doc.getElementById(id);var le=document.getElementById(id);"
+    "if(ne&&le){le.innerHTML=ne.innerHTML;}});"
+    "if(opts.after){opts.after(state);}"
     "cdSetLang(l);cdMark(l);}"
     "else{fail();}}"
     "done();})"
-    ".catch(function(){if(cdFresh(seq)){fail();}done();});}"
-)
-
-# Quiet pages (why / proof / bulk form / follow-ups) hold no typed
-# state, so their honest switch is a plain load in the new language:
-# same button row, cookie set first so the choice sticks.
-_LANG_NAV_JS = _LANG_JS + (
+    ".catch(function(){if(settled){return;}settled=1;"
+    "if(cdFresh(seq)){fail();}done();});}"
+    # cdWire: the one click wiring for every fetch page (loop 3) -
+    # it replaces the per-page querySelectorAll stubs.
+    "function cdWire(opts){"
     "document.querySelectorAll('[data-setlang]').forEach(function(b){"
     "b.addEventListener('click',function(){"
-    "var l=b.getAttribute('data-setlang');"
-    "if(l===cdCur()){return;}cdSetLang(l);"
-    "location=location.pathname+'?lang='+l;});});"
+    "cdFetchSwap(b.getAttribute('data-setlang'),opts);});});}"
 )
 
-def _lang_buttons(lang):
-    """The EN / ES / VI switch row for the clear page, reply draft, and
-    inbox, led by the localized word for 'Language' (the same STRINGS
-    key the home form uses). The current language is marked (.on +
-    aria-pressed); each page's own swap script listens for clicks on
-    [data-setlang]."""
+# The switch-failure line in all three languages, embedded on fetch
+# pages only, so a failed switch is reported in the language the
+# reader PRESSED (loop 3), not the one they were leaving. The escape
+# keeps a string from ever closing the <script> early, like the other
+# dumps in this file.
+_FAIL_JSON = json.dumps({c: STRINGS[c]["swap_failed"] for c in STRINGS},
+                        ensure_ascii=False).replace("</", "<\\/")
+
+
+
+def _lang_buttons(lang, fail=True):
+    """The EN / ES / VI switch row, led by the localized word for
+    'Language' (the same STRINGS key the home form uses). The current
+    language is marked (.on + aria-pressed); each fetch page's cdWire
+    call listens for clicks on [data-setlang]. With fail=True - every
+    fetch page - the hidden #swapfail line rides under the row:
+    cdFetchSwap unhides it when a switch fails, first rewriting its
+    text into the pressed language, and hides it again on the next
+    press. A non-fetch page would pass fail=False."""
     s = S(lang)
     btns = "".join(
         f"<button type='button' class='langbtn{' on' if c == lang else ''}' data-setlang='{c}' aria-pressed='{'true' if c == lang else 'false'}'>{c.upper()}</button>"
         for c in ("en", "es", "vi"))
-    # The failure line sits under the row, hidden, in the language the
-    # reader is reading now; cdFetchSwap unhides it when a switch
-    # fails and hides it again on the next press.
-    return (f"<div class='langswap' role='group' aria-label='Language'><b>{s['language']}</b>{btns}</div>"
-            f"<div id='swapfail' class='big' style='display:none'><b>{s['swap_failed']}</b></div>")
+    out = f"<div class='langswap' role='group' aria-label='Language'><b>{s['language']}</b>{btns}</div>"
+    if fail:
+        out += f"<div id='swapfail' class='big' style='display:none'><b>{s['swap_failed']}</b></div>"
+    return out
 
 def render_inbox(messages, lang="en", down=False):
     s = S(lang)
@@ -503,9 +603,10 @@ def render_inbox(messages, lang="en", down=False):
 <div class='card'><form method='post' action='/inbox/seed?lang={lang}'><button type='submit'>{s['inbox_seed']}</button></form></div>
 </div>
 {_raw_card(s)}
-<script>{_LANG_JS}
-var CD_INBOX={{url:function(l){{return '/inbox?lang='+l;}},wrapId:'inboxwrap'}};
-document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdFetchSwap(b.getAttribute('data-setlang'),CD_INBOX);}});}});
+<script>{_LANG_FETCH_JS}
+var CD_FAIL={_FAIL_JSON};
+var CD_INBOX={{url:function(l){{return '/inbox?lang='+l;}},wrapId:'inboxwrap',extra:['storycard']}};
+cdWire(CD_INBOX);
 </script>""", s)
 
 def _story_note_html(s):
@@ -516,7 +617,7 @@ def _story_note_html(s):
 def _raw_card(s):
     btn = f"<a class='btn rawbtn' href='/mailpit/' target='_blank' rel='noopener' data-i18n='story_btn'>{s['story_btn']}</a>"
     lead = esc(s['inbox_raw_note'].split("[[MAILPIT]]")[0].split("\n")[0].strip())
-    return f"""<div class='card story-strip'>
+    return f"""<div id='storycard'><div class='card story-strip'>
 <div class='big' data-i18n='story_lead'>{lead}</div>
 <div class='big' style='margin-top:8px;'>{btn}</div></div>
 <dialog id='rawbox' aria-label="{esc(s['story_btn'])}">
@@ -530,7 +631,7 @@ def _raw_card(s):
 window.__fresh1={json.dumps(s['fresh_step1']).replace("</", "<\\/")};window.__fresh2={json.dumps(s['fresh_step2']).replace("</", "<\\/")};
 document.addEventListener('click',function(e){{var a=e.target.closest?e.target.closest('a.rawbtn'):null;if(a){{e.preventDefault();var d=document.getElementById('rawbox');if(d&&d.showModal){{d.showModal();fresh();}}else{{window.open(a.href,'_blank');}}}}
 function land(){{fetch('/mailpit/api/v1/messages').then(function(r){{return r.json();}}).then(function(j){{var ms=j.messages||[];var m=null;for(var i=0;i<ms.length;i++){{if(ms[i].Subject==='Board meeting moved'){{m=ms[i];break;}}}}if(!m&&ms.length){{m=ms[0];}}if(m){{var f=document.querySelector('#rawbox iframe');if(f){{f.src='/mailpit/view/'+m.ID;}}}}}}).catch(function(){{}});}}var se3=e.target.closest?e.target.closest('#seeemail'):null;if(se3){{e.preventDefault();var f3=document.getElementById('rawmail');if(f3){{f3.scrollIntoView({{block:'nearest'}});}}}}var c=e.target.closest?e.target.closest('#rawclose'):null;if(c){{var d2=document.getElementById('rawbox');if(d2){{d2.close();}}}}}});
-</script>"""
+</script></div>"""
 
 def render_form(extra="", lang="en", prefill=None):
     s = S(lang)
@@ -594,7 +695,7 @@ def render_form(extra="", lang="en", prefill=None):
 <div class='step'><div class='num'>03</div><div><b data-i18n='step3'>{s['step3']}</b></div></div></div>
 <div class='card trust'><div>&#10003; <span data-i18n='trust1'>{s['trust1']}</span></div><div>&#10003; <span data-i18n='trust2'>{s['trust2']}</span></div><div>&#10003; <span data-i18n='trust3'>{s['trust3']}</span></div></div>
 </div></div>
-<p class='big'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a></p>{scroll}<script>{_LANG_JS}
+<p class='big'><a href='/' data-i18n='nav_clear'>{s['nav_clear']}</a></p>{scroll}<script>{_LANG_CORE_JS}
 var I18N={i18n_json};document.querySelectorAll('input[name=lang]').forEach(function(r){{r.addEventListener('change',function(){{cdSetLang(r.value);var d=I18N[r.value];if(!d){{return;}}document.querySelectorAll('[data-i18n]').forEach(function(el){{var k=el.getAttribute('data-i18n');if(d[k]!=null){{el.textContent=d[k];}}}});var sn=document.getElementById('storynote');if(sn&&d.story_note_html!=null){{sn.innerHTML=d.story_note_html;}}if(d.fresh_step1!=null){{window.__fresh1=d.fresh_step1;window.STEP1=d.fresh_step1;}}if(d.fresh_step2!=null){{window.__fresh2=d.fresh_step2;window.STEP2=d.fresh_step2;}}document.querySelectorAll("a[href*='sample=1']").forEach(function(a){{a.href='/?sample=1&lang='+r.value;}});document.documentElement.lang=r.value;}});}});</script>""", s)
 
 def _dates_html(p, s):
@@ -651,13 +752,14 @@ def render_page(p):
 {risk}
 </div></div>
 <p class='big'><a href='/'>{s['another']}</a></p></div>
-<script>{_LANG_JS}
+<script>{_LANG_FETCH_JS}
+var CD_FAIL={_FAIL_JSON};
 var THINK={think_json};
 var CD_CLEAR={{url:'/',wrapId:'clearwrap',
-init:function(l){{var form=document.querySelector('#clearwrap form[action="/reply"]');if(!form){{return null;}}var fd=new FormData(form);var body=new URLSearchParams();body.set('sender',fd.get('sender')||'');body.set('subject',fd.get('subject')||'');body.set('text',fd.get('text')||'');body.set('lang',l);var midv=fd.get('mid')||'';if(midv){{body.set('mid',midv);}}return {{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}};}},
+init:function(l){{var form=document.querySelector('#clearwrap form[action="/reply"]');if(!form){{return null;}}var fd=new FormData(form);var body=new URLSearchParams();body.set('sender',fd.get('sender')||'');body.set('subject',fd.get('subject')||'');body.set('text',fd.get('text')||'');body.set('lang',l);var midv=fd.get('mid')||'';if(midv){{body.set('mid',midv);}}return {{fetch:{{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}}}};}},
 before:function(l){{var ts=document.querySelector('#thinking [data-i18n="thinking"]');if(ts&&THINK[l]){{ts.textContent=THINK[l];}}var tb=document.getElementById('thinking');if(tb){{tb.style.display='block';}}}},
 always:function(){{var tb=document.getElementById('thinking');if(tb){{tb.style.display='none';}}}}}};
-document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdFetchSwap(b.getAttribute('data-setlang'),CD_CLEAR);}});}});
+cdWire(CD_CLEAR);
 </script>""", s)
 
 def render_reply_draft(to, subject, body_text, lang="en", mid="", addr="", source="rules", model_name="", found=False, orig="", mode="", orig_body=""):
@@ -727,12 +829,13 @@ def render_reply_draft(to, subject, body_text, lang="en", mid="", addr="", sourc
 {send_form}</div>
 <p class='big'><a href='/'>{s['another']}</a></p>
 </div>
-<script>{_LANG_JS}
-var cdDraftCur='';
+<script>{_LANG_FETCH_JS}
+var CD_FAIL={_FAIL_JSON};
 var CD_DRAFT={{url:'/reply/frame',wrapId:'draftwrap',
-init:function(l){{var wrap=document.getElementById('draftwrap');if(!wrap){{return null;}}var ta=wrap.querySelector('textarea');cdDraftCur=ta?ta.value:'';function gv(n){{var el=wrap.querySelector('[name="'+n+'"]');return el?el.value:'';}}var body=new URLSearchParams();body.set('to',gv('f_to'));body.set('addr',gv('f_addr'));body.set('subject',gv('f_subject'));body.set('body',cdDraftCur);body.set('lang',l);body.set('mid',gv('f_mid'));body.set('orig',gv('f_orig'));body.set('mode',gv('f_mode'));body.set('orig_body',gv('f_orig_body'));body.set('found',gv('f_found'));body.set('source',gv('f_source'));body.set('model_name',gv('f_model'));return {{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}};}},
-after:function(doc){{var wrap=document.getElementById('draftwrap');var nta=wrap?wrap.querySelector('textarea'):null;if(nta){{nta.value=cdDraftCur;}}}}}};
-document.querySelectorAll('[data-setlang]').forEach(function(b){{b.addEventListener('click',function(){{cdFetchSwap(b.getAttribute('data-setlang'),CD_DRAFT);}});}});
+init:function(l){{var wrap=document.getElementById('draftwrap');if(!wrap){{return null;}}var ta=wrap.querySelector('textarea');var cur=ta?ta.value:'';function gv(n){{var el=wrap.querySelector('[name="'+n+'"]');return el?el.value:'';}}var body=new URLSearchParams();body.set('to',gv('f_to'));body.set('addr',gv('f_addr'));body.set('subject',gv('f_subject'));body.set('body',cur);body.set('lang',l);body.set('mid',gv('f_mid'));body.set('orig',gv('f_orig'));body.set('mode',gv('f_mode'));body.set('orig_body',gv('f_orig_body'));body.set('found',gv('f_found'));body.set('source',gv('f_source'));body.set('model_name',gv('f_model'));return {{fetch:{{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:body.toString()}},body:cur}};}},
+recapture:function(state){{var wrap=document.getElementById('draftwrap');var ta=wrap?wrap.querySelector('textarea'):null;if(ta&&state&&ta.value!==state.body){{state.body=ta.value;}}}},
+after:function(state){{var wrap=document.getElementById('draftwrap');var nta=wrap?wrap.querySelector('textarea'):null;if(nta&&state){{nta.value=state.body;}}}}}};
+cdWire(CD_DRAFT);
 </script>""", s)
 
 def render_reply_sent(to, subject, body_text, sent, lang="en", wrote="", sent_lang=""):
@@ -791,6 +894,7 @@ def render_connected(proof, lang="en", checked=""):
 <div class='prow'>{esc(tg.get('error', ''))}</div></div>"""
     return _shell(f"""{_bar(f"<span class='pill'>&#9679; {s['brand_pill']}</span>", s)}
 {_lang_buttons(lang)}
+<div id='pagewrap'>
 <div class='hero' style='font-size:34px'>&#9670; {s['proof_title']}</div>
 <div class='big'>{s['proof_sub']}</div>
 <div class='big'><b>{s['proof_checked']}:</b> {esc(checked)}</div>
@@ -800,4 +904,9 @@ def render_connected(proof, lang="en", checked=""):
 </div>
 <div class='big'>{s['proof_note']}</div>
 <div class='box plain'><p><a class='btn' href='/'>&#9993; {s['nav_clear']}</a></p></div>
-<script>{_LANG_NAV_JS}</script>""", s)
+</div>
+<script>{_LANG_FETCH_JS}
+var CD_FAIL={_FAIL_JSON};
+var CD_CONNECTED={{url:function(l){{return '/connected?lang='+l;}},wrapId:'pagewrap'}};
+cdWire(CD_CONNECTED);
+</script>""", s)
