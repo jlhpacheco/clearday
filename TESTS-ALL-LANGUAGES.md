@@ -29,6 +29,23 @@ to the guard or the transform. Rows marked "all languages / structure" test
 the shape of the answer (dates copied exactly, JSON shape, page markers), not
 one language.
 
+A second count, by the language each test actually *exercises* (the stress
+crew's method, Nov 28 — it counts the structural rows under the language of
+the text they feed the guard):
+
+| Language | Unit | Live | Total |
+|---|---|---|---|
+| Spanish | 291 | 1 | 292 |
+| English | 104 | 38 | 142 |
+| Vietnamese | 26 | 1 | 27 |
+| Cross-language (round-trip rows) | 3 | 0 | 3 |
+| **Total** | **424** | **40** | **464** |
+
+Both counts are true; they answer different questions. The first says what
+the code names; the second says what the tests actually read. Spanish
+dominates either way — rounds 4–33 of guard work were mostly Spanish probes —
+and Vietnamese is the thinnest coverage under both counts.
+
 ## The garbage tests — made-up stuff in, honest answers out
 
 The rule being tested: **ClearDay must never invent.** If the words are
@@ -645,3 +662,26 @@ Hello.
 | Smoke | `python3 tests/smoke_test.py` |
 | Playwright | `npx tsx tests/playwright-test.ts` (inside the Sprite) |
 | Garbage battery | The 14 inputs above, run through `clearday._has_ask` and `clearday.transform` — outputs recorded in this file. |
+
+
+## Live-suite correction (Nov 28)
+
+The live half of this catalog (L01–L40) carries a correction. As committed
+through round 33, `tests/scenarios.py` used `re.search` in check L22 but
+never imported `re` — every live run stopped at L22, and L22–L40 had never
+executed. The stress crew found it (Nov 28) by running the suites until they
+broke. Fixes, all in the test file or one restored line of page copy:
+
+- `import re` added; the test reset and L33's setup now remove
+  `memory.json.bak` as well as `memory.json` (the app restores follow-ups
+  from the backup after a crash — pinned behavior, U85 — so a reset that
+  leaves the backup is not a reset).
+- L32 caught the /connected page missing its "No typed-in numbers" note —
+  the words were in the string table but rendered nowhere. Restored in
+  `render.py`.
+
+First complete verdict, Nov 28, final build: **40 of 40 live checks PASS**,
+executed as the suite's own statements in four sequential chunks (the
+single-process run repeatedly wedged in the harness's retry stacks against
+the test inbox). The unit half needs no such note: 424 of 424, and the
+stress crew ran it 100 times with zero differences.

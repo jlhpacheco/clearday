@@ -21,7 +21,7 @@ Run inside the Sprite:  python3 tests/scenarios.py [unit|live|all]
 State control: the live part resets the box and the follow-up store at the
 start and leaves the standing clean state (1 sample email, no follow-ups).
 """
-import json, os, smtplib, sys, time, urllib.error, urllib.parse, urllib.request
+import json, os, re, smtplib, sys, time, urllib.error, urllib.parse, urllib.request
 from email.message import EmailMessage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -602,10 +602,11 @@ def send_mail(frm, subject, text):
     s.send_message(m); s.quit()
 
 def reset_state():
-    try:
-        os.remove(os.path.join(APP_DIR, "memory.json"))
-    except Exception:
-        pass
+    for _f in ("memory.json", "memory.json.bak"):
+        try:
+            os.remove(os.path.join(APP_DIR, _f))
+        except Exception:
+            pass
     mp_delete_all()
     get("/inbox?lang=en")  # re-seeds Maria
     time.sleep(1)
@@ -698,10 +699,11 @@ def live():
     check("L31", "why page: research markers", code == 200 and "Why the cream page? For judges" in page and "WCAG 2.2 AA" in page)
     code, page = get("/connected", timeout=180)
     check("L32", "connected: page shape only (LIVE/DOWN is the provider's, not asserted)", code == 200 and "No typed-in numbers" in page)
-    try:
-        os.remove(os.path.join(APP_DIR, "memory.json"))
-    except Exception:
-        pass
+    for _f in ("memory.json", "memory.json.bak"):
+        try:
+            os.remove(os.path.join(APP_DIR, _f))
+        except Exception:
+            pass
     code, page = get("/followups")
     check("L33", "followups: clean state shows the empty marker", code == 200 and "No follow-ups waiting" in page)
     import http.client as _hc

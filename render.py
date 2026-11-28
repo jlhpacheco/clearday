@@ -612,4 +612,5 @@ def render_connected(proof, lang="en", checked=""):
 {gh_html}
 {tg_html}
 </div>
+<div class='big'>{s['proof_note']}</div>
 <div class='box plain'><p><a class='btn' href='/'>&#9993; {s['nav_clear']}</a></p></div>""", s)
