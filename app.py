@@ -385,8 +385,12 @@ class H(BaseHTTPRequestHandler):
                 text = ""
             self._send(render_form("", lang, {"sender": "Maria Lopez", "subject": "Board meeting moved", "text": text}))
         else:
+            q = parse_qs(urlparse(self.path).query)
+            lang = (q.get("lang") or ["en"])[0]
+            if lang not in ("en", "es", "vi"):
+                lang = "en"
             mp_seed_if_missing()
-            self._send(render_form())
+            self._send(render_form("", lang))
     def _other_method(self):
         if self.path.startswith("/mailpit"):
             self._proxy_mailpit()  # its guard answers 403 for writes

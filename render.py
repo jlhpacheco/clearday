@@ -454,7 +454,7 @@ def render_form(extra="", lang="en", prefill=None):
 <div class='step'><div class='num'>03</div><div><b>{s['step3']}</b></div></div></div>
 <div class='card trust'><div>&#10003; {s['trust1']}</div><div>&#10003; {s['trust2']}</div><div>&#10003; {s['trust3']}</div></div>
 </div></div>
-<p class='big'><a href='/'>{s['nav_clear']}</a></p>{scroll}""", s)
+<p class='big'><a href='/'>{s['nav_clear']}</a></p>{scroll}<script>document.querySelectorAll('input[name=lang]').forEach(function(r){{r.addEventListener('change',function(){{var u='/?lang='+r.value;if(location.search.indexOf('sample=1')>=0){{u+='&sample=1';}}location.href=u;}});}});</script>""", s)
 
 def _dates_html(p, s):
     """The DATES + NUMBERS lines: labeled when the rules found cue words
