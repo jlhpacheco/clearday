@@ -246,7 +246,7 @@ before = mp_list()["total"]
 code, rt = post("/reply", {"mid": _mid, "lang": "es"})
 check("ROUND TRIP: Spanish draft page for an English email says it came in English, the reply goes back in English, and a see-first button is offered", code == 200 and "Este correo llegó en inglés" in rt and "volverá en inglés" in rt and "formaction='/reply/translate'" in rt and "name='orig' value='en'" in rt and mp_list()["total"] == before)
 code, rt2 = post("/reply/translate", {"mid": _mid, "to": "maria.lopez@example.org", "subject": "Re: Board meeting moved", "body": "Hola Maria: Confirmo que la reunión es el Tuesday November 24 a las 5:15 PM y confirmo mi asistencia. Gracias, Maria. Jose Luis", "lang": "es", "orig": "en"})
-check("ROUND TRIP: see-first page shows the reply in English with the dates word-for-word - or the honest failure page; never a silent send", code == 200 and (("Tuesday November 24" in rt2 and "5:15 PM" in rt2 and "name='translated' value='1'" in rt2) or "La traducción no llegó" in rt2) and mp_list()["total"] == before)
+check("ROUND TRIP: see-first page shows the reply in English with the dates word-for-word - or the honest failure page; never a silent send", code == 200 and (("Tuesday November 24" in rt2 and "5:15 PM" in rt2 and "name='translated' value='1'" in rt2) or ("La traducción no llegó" in rt2 and "intentarlo de nuevo" in rt2)) and mp_list()["total"] == before)
 code, rt3 = post("/reply/send", {"mid": _mid, "to": "maria.lopez@example.org", "subject": "Re: Board meeting moved", "body": "Hola Maria: Confirmo que la reunión es el Tuesday November 24 a las 5:15 PM y confirmo mi asistencia. Gracias, Maria. Jose Luis", "lang": "es", "orig": "en"})
 _msgs_rt = mp_list()
 if _msgs_rt["total"] == before + 1:

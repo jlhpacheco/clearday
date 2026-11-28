@@ -293,7 +293,7 @@ async function main() {
     const ses = await bodyText(page);
     check("Round trip: sent page shows BOTH versions - what he wrote and what was sent in English", ses.includes("Tú escribiste") && ses.includes("Enviado en inglés"));
   } else {
-    check("Round trip: translation did not come back - the page says so honestly and offers Send in my language", tes.includes("La traducción no llegó") && tes.includes("Enviar en mi idioma"));
+    check("Round trip: translation did not come back - the page says so honestly, says Send tries again, and offers Send in my language", tes.includes("La traducción no llegó") && tes.includes("intentarlo de nuevo") && tes.includes("Enviar en mi idioma"));
   }
 
   // ---------- Step 2d: inbox in Spanish + the seed button (added Nov 24) ----------

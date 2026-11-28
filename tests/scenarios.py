@@ -520,6 +520,15 @@ def unit():
     if _saved_url:
         cd.os.environ["CLEARDAY_MODEL_URL"] = _saved_url
     check("U415", "round trip: with no model configured, translate_reply refuses cleanly instead of guessing", _no_model == (None, False))
+    check("U416", "duties guard: 'el titular, junto a la directora, recoge la carpeta y presenta los documentos' ASKS - the segment crosses the closing comma (round-33)", cd._has_ask("El titular, junto a la directora, recoge la carpeta y presenta los documentos.", "es") is True)
+    check("U417", "duties guard: 'el titular, en su oficina, recoge la carpeta y presenta los documentos' ASKS (round-33)", cd._has_ask("El titular, en su oficina, recoge la carpeta y presenta los documentos.", "es") is True)
+    check("U418", "duties guard: 'el paciente, acompañado de su esposa, recoge la tarjeta y presenta los documentos' ASKS (round-33)", cd._has_ask("El paciente, acompañado de su esposa, recoge la tarjeta y presenta los documentos.", "es") is True)
+    check("U419", "duties guard: 'el titular, de la cuenta, recoge la carpeta y presenta los documentos' ASKS (round-33)", cd._has_ask("El titular, de la cuenta, recoge la carpeta y presenta los documentos.", "es") is True)
+    check("U420", "duties guard: 'el titular de la cuenta, en su oficina, recoge la carpeta y presenta los documentos' ASKS - chain plus parenthetical compound (round-33)", cd._has_ask("El titular de la cuenta, en su oficina, recoge la carpeta y presenta los documentos.", "es") is True)
+    check("U421", "duties guard: 'el titular, junto a su esposa, recoge la carpeta y presenta los documentos' ASKS - the parenthetical members take the possessive (round-33)", cd._has_ask("El titular, junto a su esposa, recoge la carpeta y presenta los documentos.", "es") is True)
+    check("U422", "duties guard: 'el paciente, acompañado de su esposa, presenta los documentos' ASKS - single verb, the stamp can no longer anchor on the parenthetical's su (round-33)", cd._has_ask("El paciente, acompañado de su esposa, presenta los documentos.", "es") is True)
+    check("U423", "duties guard: 'el titular, junto a su esposa, presenta los documentos' ASKS (round-33)", cd._has_ask("El titular, junto a su esposa, presenta los documentos.", "es") is True)
+    check("U424", "duties guard: 'el titular en su oficina recoge la carpeta y presenta los documentos' ASKS - the chain links take the possessive in both spellings (round-33)", cd._has_ask("El titular en su oficina recoge la carpeta y presenta los documentos.", "es") is True)
 
 # ============================ LIVE (40) ============================
 def _open(req, timeout=120, tries=3):
