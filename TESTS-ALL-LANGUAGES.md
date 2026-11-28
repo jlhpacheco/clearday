@@ -8,7 +8,7 @@ Nov 28, 2026, build dd457f48, rules path).
 
 | Suite | Checks | What it is |
 |---|---|---|
-| Scenario suite — unit | **424** | The transform itself. No network, no model. |
+| Scenario suite — unit | **435** | The transform itself. No network, no model. |
 | Scenario suite — live | **40** | The real doors of the live demo (API, inbox, bulk, reply gate). |
 | Smoke test | **79** | The live demo's pages and buttons, pressed one by one. |
 | Playwright browser test | **62** | A real browser walking the whole flow, all three languages. 62 checks are written in the file; a full run executes 64–65, because one check repeats for each of the 4 page sections and the round-trip branch runs either its 2 success checks or its 1 failure check. |
@@ -18,11 +18,11 @@ Nov 28, 2026, build dd457f48, rules path).
 
 | Language | Unit | Live | Total |
 |---|---|---|---|
-| Spanish | 287 | 1 | 288 |
+| Spanish | 288 | 1 | 289 |
 | English | 46 | 9 | 55 |
-| Vietnamese | 19 | 2 | 21 |
-| All languages / structure | 72 | 28 | 100 |
-| **Total** | **424** | **40** | **464** |
+| Vietnamese | 20 | 2 | 22 |
+| All languages / structure | 81 | 28 | 109 |
+| **Total** | **435** | **40** | **475** |
 
 How the language was picked for each row: the language the test itself passes
 to the guard or the transform. Rows marked "all languages / structure" test
@@ -35,16 +35,33 @@ the text they feed the guard):
 
 | Language | Unit | Live | Total |
 |---|---|---|---|
-| Spanish | 291 | 1 | 292 |
-| English | 104 | 38 | 142 |
-| Vietnamese | 26 | 1 | 27 |
-| Cross-language (round-trip rows) | 3 | 0 | 3 |
-| **Total** | **424** | **40** | **464** |
+| Spanish | 292 | 1 | 293 |
+| English | 111 | 38 | 149 |
+| Vietnamese | 27 | 1 | 28 |
+| Cross-language (round-trip rows) | 5 | 0 | 5 |
+| **Total** | **435** | **40** | **475** |
 
 Both counts are true; they answer different questions. The first says what
 the code names; the second says what the tests actually read. Spanish
 dominates either way — rounds 4–33 of guard work were mostly Spanish probes —
 and Vietnamese is the thinnest coverage under both counts.
+
+**The date-label pins (U425–U435, added Nov 28, 2026).** The first version of
+this file described a build where date labels printed only in English: a
+Spanish or Vietnamese page carried the same date values with no label words.
+That is no longer true. Jose Luis un-parked the labels, and since build
+c9943aba they print in the reader's language — the Maria sample reads
+"Fecha original de la reunión: Monday, November 23" and "Responder antes
+del: Friday, November 27" in Spanish, "Ngày họp ban đầu: Monday, November
+23" and "Trả lời trước: Friday, November 27" in Vietnamese. The label words
+change; the VALUES stay byte-identical in all three languages (U427), and a
+date whose email gives no cue words still earns no label in any language
+(U432, U433). How the 11 pins are counted above: U425 passes Spanish and
+U426 passes Vietnamese, so they sit in those sections under both counts.
+U427–U435 each exercise Spanish and Vietnamese together, so the first count
+files them under all languages / structure; in the second count, the pins
+that feed English text (U428–U432, U434, U435) sit under English, and the
+two that compare or mix languages (U427, U433) sit under cross-language.
 
 ## The garbage tests — made-up stuff in, honest answers out
 
@@ -169,7 +186,7 @@ Su estado de cuenta presenta un saldo de cero zorblax. La muestra gratuita prese
 Hello.
 ```
 
-## Every test — Spanish (288)
+## Every test — Spanish (289)
 
 | ID | What it checks |
 |---|---|
@@ -460,9 +477,10 @@ Hello.
 | U422 | duties guard: 'el paciente, acompañado de su esposa, presenta los documentos' ASKS - single verb, the stamp can no longer anchor on the parenthetical's su (round-33) |
 | U423 | duties guard: 'el titular, junto a su esposa, presenta los documentos' ASKS (round-33) |
 | U424 | duties guard: 'el titular en su oficina recoge la carpeta y presenta los documentos' ASKS - the chain links take the possessive in both spellings (round-33) |
+| U425 | labeled dates ES: the Maria sample carries Spanish labels (Fecha original de la reunión / Nueva fecha de la reunión / Responder antes del) on the same values |
 | L03 | api: dateless -> empty list |
 
-## Every test — Vietnamese (21)
+## Every test — Vietnamese (22)
 
 | ID | What it checks |
 |---|---|
@@ -485,6 +503,7 @@ Hello.
 | U193 | duties guard: Vietnamese 'không việc gì phải trả lời' asks nothing (round-16 skeptic) |
 | U235 | duties guard: Vietnamese 'không cần trả lời' asks nothing under the bounded stamps (round-19 technical control) |
 | U412 | round trip: a Vietnamese email is detected as Vietnamese |
+| U426 | labeled dates VI: the Maria sample carries Vietnamese labels (Ngày họp ban đầu / Ngày họp mới / Trả lời trước) on the same values |
 | L04 | api: Spanish date + lang es |
 | L05 | api: Vietnamese date + lang vi |
 
@@ -548,7 +567,7 @@ Hello.
 | L36 | reply send: sent page + both-emails button + edited words delivered |
 | L37 | reply gate: a wrong address is refused, nothing sent |
 
-## Every test — all languages / structure (100)
+## Every test — all languages / structure (109)
 
 | ID | What it checks |
 |---|---|
@@ -624,6 +643,15 @@ Hello.
 | U410 | round trip: the Maria sample email is detected as written in English |
 | U413 | round trip: a translation that copies the date and time word-for-word passes the dates check |
 | U414 | round trip: a translation that REFORMATS the date fails the dates check - it would never be sent |
+| U427 | labeled dates: VALUES byte-identical in en/es/vi, and the same rows are labeled in all three |
+| U428 | labeled dates: pay-by in ES (Pagar antes del) + VI (Trả tiền trước) |
+| U429 | labeled dates: send-by in ES (Enviar antes del) + VI (Gửi trước) |
+| U430 | labeled dates: original date (no meeting) in ES (Fecha original) + VI (Ngày ban đầu) |
+| U431 | labeled dates: new date (no meeting) in ES (Nueva fecha) + VI (Ngày mới) |
+| U432 | labeled dates: no cue words -> NO label in ES or VI either |
+| U433 | labeled dates: an email written in Spanish/Vietnamese gets no label its cues do not earn |
+| U434 | labeled dates: G06's impossible date copied verbatim, unlabeled, in ES + VI (copies, never validates) |
+| U435 | labeled dates: transform() - the function /api/clear serves - carries the localized labels |
 | L15 | followups: empty store -> count 0, empty list |
 | L18 | followups: Content-Type is JSON |
 | L17 | followups: sending the reply closes the follow-up |
@@ -683,5 +711,5 @@ broke. Fixes, all in the test file or one restored line of page copy:
 First complete verdict, Nov 28, final build: **40 of 40 live checks PASS**,
 executed as the suite's own statements in four sequential chunks (the
 single-process run repeatedly wedged in the harness's retry stacks against
-the test inbox). The unit half needs no such note: 424 of 424, and the
-stress crew ran it 100 times with zero differences.
+the test inbox). The unit half needs no such note: 435 of 435, and the
+stress crew ran the earlier 424-check suite 100 times with zero differences.
