@@ -14,7 +14,7 @@ def esc(x):
     return html.escape(str(x))
 
 STRINGS = {
-    "en": {"tagline": "Long message in. <b>1 clear page out.</b>", "language": "Language",
+    "en": {"tagline": "Long message in. <b>1 clear page out.</b>", "language": "Language", "lang_help_q": "How do the language buttons work?", "lang_help": "Pick EN, ES, or VI to read the clear page and write your reply in that language — when you send, your reply goes back in the language the email came in.",
            "from": "From", "subject": "Subject", "paste": "Paste the long message", "button": "Make it clear",
            "demo_warn": "Public demo — please paste sample text only, not real email.",
            "see_followups": "See follow-ups I remember",
@@ -69,7 +69,7 @@ STRINGS = {
            "followups_title": "Follow-ups I remember",
            "demo_entries": "Demo entries — made from sample text pasted by visitors.",
            "no_followups": "No follow-ups waiting.", "nudge": "no reply yet — I will nudge"},
-    "es": {"tagline": "Mensaje largo entra. <b>Una página clara sale.</b>", "language": "Idioma",
+    "es": {"tagline": "Mensaje largo entra. <b>Una página clara sale.</b>", "language": "Idioma", "lang_help_q": "¿Cómo funcionan los botones de idioma?", "lang_help": "Elige EN, ES o VI para leer la página clara y escribir tu respuesta en ese idioma — al enviar, tu respuesta vuelve en el idioma en que llegó el correo.",
            "from": "De", "subject": "Asunto", "paste": "Pega el mensaje largo", "button": "Hazlo claro",
            "demo_warn": "Demostración pública: pega solo texto de ejemplo, no correo real.",
            "see_followups": "Ver los seguimientos que recuerdo",
@@ -124,7 +124,7 @@ STRINGS = {
            "followups_title": "Seguimientos que recuerdo",
            "demo_entries": "Entradas de demostración: creadas con texto de ejemplo pegado por visitantes.",
            "no_followups": "No hay seguimientos en espera.", "nudge": "sin respuesta aún — le recordaré a"},
-    "vi": {"tagline": "Đưa vào tin nhắn dài. <b>Nhận lại một trang rõ ràng.</b>", "language": "Ngôn ngữ",
+    "vi": {"tagline": "Đưa vào tin nhắn dài. <b>Nhận lại một trang rõ ràng.</b>", "language": "Ngôn ngữ", "lang_help_q": "Các nút ngôn ngữ hoạt động thế nào?", "lang_help": "Chọn EN, ES hoặc VI để đọc trang rõ ràng và viết trả lời bằng ngôn ngữ đó — khi gửi, thư trả lời của bạn sẽ trở lại bằng ngôn ngữ của email đã đến.",
            "from": "Người gửi", "subject": "Chủ đề", "paste": "Dán tin nhắn dài", "button": "Làm rõ",
            "demo_warn": "Bản demo công khai — chỉ dán văn bản mẫu, không dán email thật.",
            "see_followups": "Xem những việc tôi ghi nhớ",
@@ -238,6 +238,9 @@ border:3px solid #123A7A;border-radius:12px;cursor:pointer;box-shadow:0 4px 0 rg
 font-weight:bold;background:#FFFDF4;cursor:pointer;margin-right:8px;font-size:20px}
 .langrow label:has(input:checked){background:#123A7A;color:#FFF6D6}
 .langrow input{width:auto}
+.langhelp{margin-top:10px;font-size:20px}
+.langhelp summary{font-weight:bold;cursor:pointer;color:#123A7A}
+.langhelp p{margin:8px 0 0}
 a{color:#123A7A;font-weight:bold}
 a.btn{display:inline-block;background:#0E7A5F;color:#FFF6D6;border:3px solid #0E7A5F;border-radius:12px;
 padding:12px 22px;font-size:22px;font-weight:bold;text-decoration:none;box-shadow:0 4px 0 rgba(32,36,46,.25);margin-top:10px}
@@ -437,6 +440,7 @@ def render_form(extra="", lang="en", prefill=None):
 <label><input type='radio' name='lang' value='en' {checked['en']}> EN</label>
 <label><input type='radio' name='lang' value='es' {checked['es']}> ES</label>
 <label><input type='radio' name='lang' value='vi' {checked['vi']}> VI</label></p>
+<details class='langhelp'><summary>{s['lang_help_q']}</summary><p>{s['lang_help']}</p></details>
 <p><label class='big'><b>{s['from']}</b></label><input name='sender' placeholder='Maria Lopez' value='{pf_sender}'></p>
 <p><label class='big'><b>{s['subject']}</b></label><input name='subject' placeholder='Meeting moved' value='{pf_subject}'></p>
 <p><label class='big'><b>{s['paste']}</b></label><textarea name='text' rows='10'>{pf_text}</textarea></p>
