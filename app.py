@@ -5,7 +5,7 @@ Connector use (Hacksgiving rule): on a Sprite, set CLEARDAY_MODEL_URL to a
 Sprites Connector gateway URL (Anthropic / OpenRouter) and/or receive mail
 via the AgentMail connector inbox and forward it to POST /inbox.
 """
-import json, os, html, http.client, smtplib, urllib.request, threading
+import json, os, html, http.client, smtplib, urllib.request, threading, secrets, hmac, hashlib
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -170,6 +170,22 @@ def page_lang(qs, headers):
         if name == "cdlang" and value.strip() in LANGS:
             return value.strip()
     return "en"
+
+_FRAME_SECRET = secrets.token_bytes(32)
+
+def frame_token(mid, addr, subject, model_name):
+    """Server stamp on a model draft's AI pill (skeptic loop 4): an
+    HMAC-SHA256 over the exact fields the draft page posts back to
+    /reply/frame (mid | addr | subject | model_name), keyed by a
+    per-process secret that lives only in memory - never persisted,
+    never logged. /reply/frame honors the pill when the posted stamp
+    matches the posted fields, so the pill can no longer be minted
+    from the (public) configured model name alone over hand-typed
+    text. The secret dies with the process: after a restart an
+    already-open draft page's stamp stops verifying and its pill
+    downgrades on the next swap - the honest direction."""
+    msg = "|".join([mid or "", addr or "", subject or "", model_name or ""])
+    return hmac.new(_FRAME_SECRET, msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
 def frame_badges_earned(mid, addr, subject):
     """Trust check for POST /reply/frame (skeptic lens, loop 2): the
@@ -466,9 +482,11 @@ class H(BaseHTTPRequestHandler):
                 orig = ""
             translated, ok = translate_reply(body, orig) if orig else (None, False)
             if ok:
+                mname_t = os.environ.get("CLEARDAY_MODEL", "")
                 self._send(render_reply_draft(to, rsubject, translated, lang, mid=mid, addr=to, orig=orig,
                                               mode="translated", source="model", orig_body=body,
-                                              model_name=os.environ.get("CLEARDAY_MODEL", "")))
+                                              model_name=mname_t,
+                                              token=frame_token(mid, to, rsubject, mname_t)))
             else:
                 self._send(render_reply_draft(to, rsubject, body, lang, mid=mid, addr=to, orig=orig, mode="failed"))
             return
@@ -481,7 +499,8 @@ class H(BaseHTTPRequestHandler):
             # the TRUST state is honored only as earned, and each badge
             # earns separately (badges must be earned): the found box by
             # the address tie (frame_badges_earned), the AI pill by the
-            # model name matching the configured model exactly.
+            # configured model name PLUS a tie to a real draft - the
+            # server stamp (frame_token) or the address tie (loop 4).
             # keep_blank_values: an explicitly posted empty addr is how
             # the no-send page variant says "there is no address".
             length = int(self.headers.get("Content-Length") or 0)
@@ -508,29 +527,50 @@ class H(BaseHTTPRequestHandler):
             src = "model" if onef("source") == "model" else "rules"
             mname = onef("model_name")
             fnd = onef("found") == "1"
-            # Two badges, two INDEPENDENT earnings (skeptic, loop 3):
+            # Two badges, two INDEPENDENT earnings (skeptic, loops 2-4):
             # (a) the found box is earned by the ADDRESS tie alone -
             #     frame_badges_earned, exactly as loop 2;
-            # (b) the AI pill is earned by the NAME alone: the posted
-            #     model_name must be exactly the configured model - the
-            #     same CLEARDAY_MODEL value the real draft paths stamp
-            #     (POST /reply above, clearday.transform). A genuine
-            #     (mid + addr) carrying an invented name earns the box
-            #     but renders as a rules draft; the no-send paste-path
-            #     draft (empty addr - no address tie exists to check)
-            #     keeps its true pill when the name is the true one.
-            #     With no model configured there is no name to earn
-            #     against, so no pill is earned.
-            if fnd and not frame_badges_earned(onef("mid"), addr, onef("subject")):
+            # (b) the AI pill is earned by the NAME plus a tie to a
+            #     real draft (loop 4): the posted model_name must be
+            #     exactly the configured model - the same CLEARDAY_MODEL
+            #     value the real draft paths stamp (POST /reply above,
+            #     clearday.transform) - AND either the posted stamp
+            #     verifies (frame_token over the posted mid / addr /
+            #     subject / name, minted by THIS server when it
+            #     rendered the draft page) or the address tie verifies.
+            #     The name alone is public knowledge and earns nothing
+            #     by itself: a hand-built post with the true name but
+            #     no stamp and no real message renders as a rules
+            #     draft. The no-send paste-path draft (empty addr - no
+            #     address tie exists to check) keeps its true pill via
+            #     its stamp. With no model configured there is no name
+            #     to earn against, so no pill is earned. The address
+            #     lookup runs only when a badge is at stake.
+            earned = False
+            if fnd or src == "model":
+                earned = frame_badges_earned(onef("mid"), addr, onef("subject"))
+            if fnd and not earned:
                 fnd = False
             if src == "model":
                 configured = os.environ.get("CLEARDAY_MODEL", "")
-                if not configured or mname != configured:
+                pill_ok = False
+                if configured and mname == configured:
+                    tok_ok = False
+                    if onef("token"):
+                        try:
+                            tok_ok = hmac.compare_digest(
+                                onef("token"),
+                                frame_token(onef("mid"), addr, onef("subject"), mname))
+                        except Exception:
+                            tok_ok = False
+                    pill_ok = tok_ok or earned
+                if not pill_ok:
                     src, mname = "rules", ""
             self._send(render_reply_draft(to, onef("subject"), onef("body"), lang,
                                           mid=onef("mid"), addr=addr,
                                           source=src,
                                           model_name=mname,
+                                          token=frame_token(onef("mid"), addr, onef("subject"), mname) if src == "model" else "",
                                           found=fnd,
                                           orig=orig, mode=mode, orig_body=orig_body))
             return
@@ -605,8 +645,10 @@ class H(BaseHTTPRequestHandler):
             orig = detect_lang(text) if text else lang
             # DRAFT ONLY. Nothing is sent here - the reader sees the draft
             # first and sends it with a separate, explicit press (/reply/send).
+            mname0 = os.environ.get("CLEARDAY_MODEL", "") if dsrc == "model" else ""
             self._send(render_reply_draft(addr or sender, rsubject, draft, lang, mid=mid, addr=addr,
-                                          source=dsrc, model_name=os.environ.get("CLEARDAY_MODEL", "") if dsrc == "model" else "",
+                                          source=dsrc, model_name=mname0,
+                                          token=frame_token(mid, addr, rsubject, mname0) if dsrc == "model" else "",
                                           found=found, orig=orig))
             return
         if self.path.startswith("/reply/send"):
