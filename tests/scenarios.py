@@ -554,6 +554,24 @@ def unit():
     check("U422", "duties guard: 'el paciente, acompañado de su esposa, presenta los documentos' ASKS - single verb, the stamp can no longer anchor on the parenthetical's su (round-33)", cd._has_ask("El paciente, acompañado de su esposa, presenta los documentos.", "es") is True)
     check("U423", "duties guard: 'el titular, junto a su esposa, presenta los documentos' ASKS (round-33)", cd._has_ask("El titular, junto a su esposa, presenta los documentos.", "es") is True)
     check("U424", "duties guard: 'el titular en su oficina recoge la carpeta y presenta los documentos' ASKS - the chain links take the possessive in both spellings (round-33)", cd._has_ask("El titular en su oficina recoge la carpeta y presenta los documentos.", "es") is True)
+    # Mobile overflow (U436-U440) - Nov 29, Jose Luis's phone screenshot:
+    # the found-address box let maria.lopez@example.org run off the right
+    # edge - no container in the app could break a long unbroken string.
+    # The wrap rule rides on the two content containers (.box / .card;
+    # overflow-wrap inherits to everything inside them) plus the clear
+    # page's source line, which sits outside both. overflow-wrap:anywhere
+    # only bites when a line cannot fit, so fitting text is untouched.
+    import render as _r
+    _box_rule = re.search(r"\.box\{([^}]*)\}", _r.CSS).group(1)
+    _card_rule = re.search(r"\.card\{([^}]*)\}", _r.CSS).group(1)
+    check("U436", "mobile overflow: the .box container carries overflow-wrap:anywhere", "overflow-wrap:anywhere" in _box_rule)
+    check("U437", "mobile overflow: the .card container carries overflow-wrap:anywhere", "overflow-wrap:anywhere" in _card_rule)
+    _draft = _r.render_reply_draft("Maria Lopez", "Re: Board meeting moved", "Hi Maria, I confirm.", "en", mid="m1", addr="maria.lopez@example.org", source="rules", found=True)
+    _fi = _draft.find("class='box plain'")
+    check("U438", "mobile overflow: the found-address box is a .box and carries the address inside it", _fi >= 0 and "maria.lopez@example.org" in _draft[_fi:_fi + 600])
+    _clear = _r.render_page({"lang": "en", "sender": "maria.lopez@exampleresourcesorganization.org", "source_date": "Nov 29, 2026", "facts": {"Who": "maria.lopez@example.org"}, "dates_labeled": [{"label": "Reply by", "value": "Friday, November 27"}]})
+    check("U439", "mobile overflow: the clear page source line carries its own overflow-wrap", "font-size:18px;overflow-wrap:anywhere" in _clear)
+    check("U440", "mobile overflow: no global break-all in the CSS (the forbidden fix stays out)", "break-all" not in _r.CSS and "*{" not in _r.CSS)
 
 # ============================ LIVE (40) ============================
 def _open(req, timeout=120, tries=3):

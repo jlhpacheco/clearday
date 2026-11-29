@@ -221,7 +221,11 @@ padding:6px 16px;font-weight:bold;font-size:20px}
 .stat .n{font-size:36px;font-weight:bold;line-height:1.15}
 .stat .l{font-size:16px;margin-top:4px}
 .prow{font-size:19px;margin-top:8px}
-.card{background:#FFFDF4;border:3px solid #20242E;border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 4px 0 rgba(32,36,46,.12)}
+/* Long unbroken text (email addresses, links, IDs) must wrap inside
+its box, never run off a phone screen: the two content containers
+carry overflow-wrap:anywhere, which only bites when a line cannot
+fit - text that fits renders exactly as before. */
+.card{background:#FFFDF4;border:3px solid #20242E;border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 4px 0 rgba(32,36,46,.12);overflow-wrap:anywhere}
 .replycard{border:4px solid #0E7A5F;background:#EFFAF4}
 .bigbtn{width:100%;font-size:25px;padding:18px 20px;margin-top:10px;cursor:pointer;box-shadow:0 4px 0 rgba(32,36,46,.12)}
 .sendbtn{background:#123A7A;color:#FFF6D6;border:3px solid #123A7A;border-radius:12px}
@@ -239,7 +243,7 @@ dialog#rawbox::backdrop{background:rgba(32,36,46,.55)}
 .cardtitle{font-size:24px;font-weight:bold}
 .step{display:flex;gap:12px;align-items:flex-start;margin-top:12px}
 .num{background:#DCEBFF;color:#123A7A;border-radius:10px;font-weight:bold;padding:2px 10px;font-size:20px}
-.box{border-radius:16px;padding:14px;margin-top:14px;border:3px solid;box-shadow:0 4px 0 rgba(32,36,46,.12)}
+.box{border-radius:16px;padding:14px;margin-top:14px;border:3px solid;box-shadow:0 4px 0 rgba(32,36,46,.12);overflow-wrap:anywhere}
 .blue{background:#DCEBFF;border-color:#2456A6}.blue b{color:#123A7A}
 .amber{background:#FFE3B3;border-color:#9A5B00}.amber b{color:#6B3E00}
 .purple{background:#EADCF8;border-color:#5B2EA6}.purple b{color:#351261}
@@ -262,7 +266,7 @@ font-weight:bold;background:#FFFDF4;cursor:pointer;margin-right:8px;font-size:20
 .langbtn{font-size:20px;padding:6px 18px;margin-top:0;background:#FFFDF4;color:#123A7A}
 .langbtn.on{background:#123A7A;color:#FFF6D6}
 a{color:#123A7A;font-weight:bold}
-a.btn{display:inline-block;background:#0E7A5F;color:#FFF6D6;border:3px solid #0E7A5F;border-radius:12px;
+a.btn{display:inline-block;box-sizing:border-box;background:#0E7A5F;color:#FFF6D6;border:3px solid #0E7A5F;border-radius:12px;
 padding:12px 22px;font-size:22px;font-weight:bold;text-decoration:none;box-shadow:0 4px 0 rgba(32,36,46,.25);margin-top:10px}
 .navrow{display:flex;gap:26px;flex-wrap:wrap;border-bottom:3px solid rgba(32,36,46,.15);padding:8px 0 12px;margin-bottom:6px}
 .navrow a{text-decoration:none;color:#20242E}
@@ -755,7 +759,7 @@ def render_page(p):
 {_lang_buttons(p.get('lang', 'en'))}
 <div id='clearwrap'>
 <p class='big'><b>{s['demo_page']}</b></p>
-<p style='font-size:18px;'>{s['source']}: {esc(p.get('sender',''))} &middot; {esc(p.get('source_date',''))}</p>
+<p style='font-size:18px;overflow-wrap:anywhere'>{s['source']}: {esc(p.get('sender',''))} &middot; {esc(p.get('source_date',''))}</p>
 <div class='layout even'><div>
 <div class='box blue'><span class='lbl'>&#9632; {s['what']}</span><div class='big'>{esc(p.get('what',''))}</div></div>
 <div class='box amber'><span class='lbl'>&#9654; {s['do']}</span>{actions}</div>
