@@ -8,7 +8,7 @@ Nov 28, 2026, build dd457f48, rules path).
 
 | Suite | Checks | What it is |
 |---|---|---|
-| Scenario suite — unit | **435** | The transform itself. No network, no model. |
+| Scenario suite — unit | **440** | The transform itself. No network, no model. |
 | Scenario suite — live | **40** | The real doors of the live demo (API, inbox, bulk, reply gate). |
 | Smoke test | **79** | The live demo's pages and buttons, pressed one by one. |
 | Playwright browser test | **62** | A real browser walking the whole flow, all three languages. 62 checks are written in the file; a full run executes 64–65, because one check repeats for each of the 4 page sections and the round-trip branch runs either its 2 success checks or its 1 failure check. |
@@ -21,8 +21,8 @@ Nov 28, 2026, build dd457f48, rules path).
 | Spanish | 288 | 1 | 289 |
 | English | 46 | 9 | 55 |
 | Vietnamese | 20 | 2 | 22 |
-| All languages / structure | 81 | 28 | 109 |
-| **Total** | **435** | **40** | **475** |
+| All languages / structure | 86 | 28 | 114 |
+| **Total** | **440** | **40** | **480** |
 
 How the language was picked for each row: the language the test itself passes
 to the guard or the transform. Rows marked "all languages / structure" test
@@ -36,10 +36,10 @@ the text they feed the guard):
 | Language | Unit | Live | Total |
 |---|---|---|---|
 | Spanish | 292 | 1 | 293 |
-| English | 111 | 38 | 149 |
+| English | 116 | 38 | 154 |
 | Vietnamese | 27 | 1 | 28 |
 | Cross-language (round-trip rows) | 5 | 0 | 5 |
-| **Total** | **435** | **40** | **475** |
+| **Total** | **440** | **40** | **480** |
 
 Both counts are true; they answer different questions. The first says what
 the code names; the second says what the tests actually read. Spanish
@@ -62,6 +62,22 @@ U427–U435 each exercise Spanish and Vietnamese together, so the first count
 files them under all languages / structure; in the second count, the pins
 that feed English text (U428–U432, U434, U435) sit under English, and the
 two that compare or mix languages (U427, U433) sit under cross-language.
+
+**The mobile-overflow pins (U436–U440, added Nov 29, 2026).** On his phone,
+Jose Luis found the reply page's found-address box letting
+maria.lopez@example.org run off the right edge of the screen — no container
+in the app could break a long unbroken string. Since build d265ae16 the two
+content containers (.box and .card) carry overflow-wrap:anywhere, which
+inherits to everything inside them, and the clear page's source line —
+which sits outside both containers — carries its own. The rule only bites
+when a line cannot fit, so text that fits is untouched, and U440 pins that
+the tempting global fix (break-all on everything) stays out. Long addresses
+and URLs now wrap inside their boxes instead of running off the screen. How
+the 5 pins are counted above: they test page shape and CSS, not one
+language, so the first count files them under all languages / structure; in
+the second count they sit under English — U438 and U439 render English
+pages, and U436, U437 and U440 read only the one shared stylesheet those
+pages carry.
 
 ## The garbage tests — made-up stuff in, honest answers out
 
@@ -567,7 +583,7 @@ Hello.
 | L36 | reply send: sent page + both-emails button + edited words delivered |
 | L37 | reply gate: a wrong address is refused, nothing sent |
 
-## Every test — all languages / structure (109)
+## Every test — all languages / structure (114)
 
 | ID | What it checks |
 |---|---|
@@ -652,6 +668,11 @@ Hello.
 | U433 | labeled dates: an email written in Spanish/Vietnamese gets no label its cues do not earn |
 | U434 | labeled dates: G06's impossible date copied verbatim, unlabeled, in ES + VI (copies, never validates) |
 | U435 | labeled dates: transform() - the function /api/clear serves - carries the localized labels |
+| U436 | mobile overflow: the .box container carries overflow-wrap:anywhere |
+| U437 | mobile overflow: the .card container carries overflow-wrap:anywhere |
+| U438 | mobile overflow: the found-address box is a .box and carries the address inside it |
+| U439 | mobile overflow: the clear page source line carries its own overflow-wrap |
+| U440 | mobile overflow: no global break-all in the CSS (the forbidden fix stays out) |
 | L15 | followups: empty store -> count 0, empty list |
 | L18 | followups: Content-Type is JSON |
 | L17 | followups: sending the reply closes the follow-up |
@@ -711,5 +732,5 @@ broke. Fixes, all in the test file or one restored line of page copy:
 First complete verdict, Nov 28, final build: **40 of 40 live checks PASS**,
 executed as the suite's own statements in four sequential chunks (the
 single-process run repeatedly wedged in the harness's retry stacks against
-the test inbox). The unit half needs no such note: 435 of 435, and the
+the test inbox). The unit half needs no such note: 440 of 440, and the
 stress crew ran the earlier 424-check suite 100 times with zero differences.
